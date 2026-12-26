@@ -346,3 +346,29 @@ fn continuation_preserves_own_reach_and_actual_suits_across_isomorphic_runouts()
         }
     }
 }
+
+#[test]
+fn bilateral_equity_tracks_the_action_and_joint_reach() {
+    let events = execute(&[river(), json!({"path":[1]})], 0);
+    let root = &events[events.len() - 2]["node"];
+    let next = &events.last().unwrap()["node"];
+    near(&root["opponent"][0]["equity"], 0.5, 1e-5);
+    near(&next["hands"][0]["equity"], 1.0 / 3.0, 0.01);
+    for node in [root, next] {
+        let mut ev = 0.0;
+        let mut joint = vec![];
+        for side in ["hands", "opponent"] {
+            let mut mass = 0.0;
+            let mut weighted = 0.0;
+            for combo in node[side].as_array().unwrap() {
+                let w = combo["weight"].as_f64().unwrap();
+                mass += w;
+                weighted += w * combo["equity"].as_f64().unwrap();
+            }
+            joint.push(mass);
+            ev += weighted / mass;
+        }
+        assert!((ev - 1.0).abs() < 1e-5);
+        assert!((joint[0] - joint[1]).abs() < 1e-5);
+    }
+}

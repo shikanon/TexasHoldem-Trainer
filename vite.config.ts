@@ -1,3 +1,4 @@
+import { geckoPlugin } from './server/gecko.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,7 +7,7 @@ import react from '@vitejs/plugin-react'
 import { solverPlugin } from './server/plugin.ts'
 
 export default defineConfig({
-  plugins: [react(), precache(), solverPlugin()],
+  plugins: [react(), precache(), solverPlugin(), geckoPlugin()],
   base: './',
   server: {
     fs: {
@@ -46,6 +47,10 @@ function precache(): Plugin {
         for (const name of readdirSync(publicDir)) {
           if (/\.(svg|png|webp|ico|webmanifest)$/i.test(name))
             files.set(name, readFileSync(join(publicDir, name)))
+        }
+        for (const name of readdirSync(join(publicDir, 'preflop'))) {
+          if (name.endsWith('.json'))
+            files.set('preflop/' + name, readFileSync(join(publicDir, 'preflop', name)))
         }
         const names = [...files.keys()].sort()
         const hash = createHash('sha256')

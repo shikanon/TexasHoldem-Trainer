@@ -1,3 +1,4 @@
+import Duel from './Duel'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { ArrowRight, ChevronRight, Dices, GraduationCap, Undo2 } from 'lucide-react'
 import { grid } from '../calculators/range'
@@ -6,9 +7,14 @@ import { evaluate, handName, ranks, suits } from '../poker'
 import { cardLabel, PlayingCard, type Attempt } from '../shared'
 import { aggregate, bb, cards, grade, handClass, labels, mixedEv, pct, streets, title } from './resultsModel'
 import type { Action, Hand, Node, Path, Result, Settings } from './types'
+import { SaveSet } from './Library'
+import type { TrainingSet } from './trainingSets'
+import { groups } from './groups'
 import './results.css'
 
 interface Props {
+  batch?: TrainingSet
+  finishBatch?: () => void
   result: Result
   settings?: Settings
   path: Path
@@ -117,11 +123,12 @@ function drawSet(hands: Hand[]) {
 
 function Drill({
   node,
+  label,
   settings,
   path,
   onAnswer,
   close,
-}: Pick<Props, 'path' | 'onAnswer' | 'settings'> & { node: Node; close: () => void }) {
+}: Pick<Props, 'path' | 'onAnswer' | 'settings'> & { node: Node; label: string; close: () => void }) {
   const [hands] = useState(() => drawSet(node.hands))
   const [index, change] = useState(0)
   const [answer, set] = useState<Attempt>()
@@ -138,6 +145,7 @@ function Drill({
           第 {index + 1} / {hands.length} 手 · 答对 {score.hits}
         </span>
       </div>
+      {label && <b className="accent">专项练习 · {label}</b>}
       {path.length > 0 && <p className="muted">{labels(path, node).join(' → ')}</p>}
       {settings && (
         <details className="gtr-start">
@@ -200,8 +208,21 @@ function Drill({
   )
 }
 
-function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer }: Props) {
-  const range = useMemo(() => aggregate(node), [node])
+function Decisions({
+  result: { node },
+  settings,
+  path,
+  busy,
+  navigate,
+  onAnswer,
+  batch,
+  finishBatch,
+}: Props) {
+  const [filter, setFilter] = useState(batch?.filter ?? '')
+  const all = useMemo(() => aggregate(node), [node])
+  const buckets = useMemo(() => groups(node), [node])
+  const group = buckets.find((g) => g.label === filter)
+  const range = useMemo(() => (group ? aggregate({ ...node, hands: group.hands }) : all), [all, group, node])
   const [selected, pick] = useState('')
   const [mode, show] = useState(0)
   const [drill, practice] = useState(false)
@@ -216,13 +237,43 @@ function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer 
   const lo = Math.min(...Array.from(range.cells.values(), (c) => c.ev))
   return (
     <>
+      <div className="gtr-filters" role="group" aria-label="筛选手牌">
+        <button aria-pressed={!group} onClick={() => setFilter('')}>
+          全部 <span>{all.hands.length} 组</span>
+        </button>
+        {buckets.map((g) => (
+          <button
+            key={g.label}
+            aria-pressed={g === group}
+            onClick={() => setFilter(g === group ? '' : g.label)}
+          >
+            {g.label}
+            <span>{pct(g.weight / all.weight)}</span>
+          </button>
+        ))}
+        {settings && <SaveSet busy={busy} node={node} settings={settings} path={path} filter={filter} />}
+      </div>
+      {group && (
+        <div className="gtr-help" role="status">
+          <b className="accent">
+            {group.label} · {range.hands.length} 组
+          </b>
+          {'　'}
+          {group.label === '混合决策'
+            ? '至少两个行动的频率分别达到 5%。'
+            : group.label.includes('听')
+              ? '手牌参与、只需再来一张的听牌。听顺按可补成顺子的点数分类。'
+              : '按当前最佳五张牌分类。'}
+          下方统计和练习已筛选，进入下一节点时恢复完整范围。
+        </div>
+      )}
       <div className="gtr-actions" aria-label="按范围加权的行动频率">
         {node.actions.map((a, i) => (
           <button
             key={i}
             style={{ '--act': colors[i] } as CSSProperties}
             disabled={busy || !range.strategy[i]}
-            title={!range.strategy[i] ? '当前范围未采用此行动' : '查看' + title(a) + '之后的节点'}
+            title={!range.strategy[i] ? '所选范围未采用此行动' : '查看' + title(a) + '之后的节点'}
             onClick={() => navigate([...path, i])}
           >
             <span>
@@ -233,7 +284,8 @@ function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer 
         ))}
       </div>
       <p className="gtr-help">
-        点选行动查看后续节点。金额为本轮累计投入，单位 BB。使用频率为零的行动不可进入。
+        点选行动查看后续节点。金额为本轮累计投入，单位
+        BB。筛选项显示组合权重占比，听牌和混合决策可与成牌重叠。
       </p>
       <div className="gtr-inspect">
         <div className="gtr-left">
@@ -278,7 +330,7 @@ function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer 
           </div>
           {mode === 0 ? (
             <p className="gtr-help">
-              颜色对应上方行动，宽度表示频率。灰色格没有可达组合。点选牌型查看花色明细。
+              颜色对应上方行动，宽度表示频率。灰色格没有符合当前条件的组合。点选牌型查看花色明细。
             </p>
           ) : (
             <div className="gtr-scale">
@@ -308,7 +360,7 @@ function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer 
               {name} <span className="muted">· {cell.hands.length} 组</span>
             </h3>
             <button className="btn gtr-train" disabled={busy} onClick={() => practice(true)}>
-              <GraduationCap size={17} /> 练习当前节点
+              <GraduationCap size={17} /> {group ? '练习所选手牌' : '练习当前节点'}
             </button>
           </div>
           <div className="gtr-combos" aria-label="花色组合">
@@ -344,7 +396,7 @@ function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer 
             EV 从当前决策开始计算，单位 BB。损失为该组合最高 EV 减去相应行动的 EV。数值受求解精度影响。
           </p>
           <div className="gtr-range">
-            <b>整个范围</b>
+            <b>{group?.label ?? '整个范围'}</b>
             <span>{range.hands.length} 组</span>
             <span>权益 {pct(range.equity)}</span>
             <span>EV {bb(range.ev)} BB</span>
@@ -354,13 +406,17 @@ function Decisions({ result: { node }, settings, path, busy, navigate, onAnswer 
           </p>
         </div>
       </div>
-      {drill && (
+      {(drill || batch) && (
         <Drill
-          node={node}
+          node={{ ...node, hands: range.hands }}
+          label={group?.label ?? ''}
           settings={settings}
           path={path}
           onAnswer={onAnswer}
-          close={() => practice(false)}
+          close={() => {
+            practice(false)
+            finishBatch?.()
+          }}
         />
       )}
     </>
@@ -413,12 +469,13 @@ export default function Results(props: Props) {
           ))}
         </nav>
       )}
+      {node.opponent?.length && node.hands.length ? <Duel node={node} /> : null}
       {node.player === 'chance' ? (
         <Deal node={node} busy={busy} next={(card) => navigate([...path, card])} />
       ) : node.player === 'terminal' ? (
         <p className="gtr-help">此分支已无后续决策。点击上方路径可以回到之前的节点。</p>
       ) : (
-        <Decisions {...props} />
+        <Decisions key={JSON.stringify(path)} {...props} />
       )}
     </section>
   )

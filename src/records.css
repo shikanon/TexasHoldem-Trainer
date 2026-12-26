@@ -284,3 +284,10 @@
     grid-template-columns: 1fr;
   }
 }
+.rec-focus {
+  padding: 14px 16px;
+  flex-wrap: wrap;
+}
+.rec-focus .muted {
+  font-size: 12px;
+}

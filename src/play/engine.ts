@@ -442,6 +442,7 @@ function settle(g: Game, live: Seat[]) {
     position: me.position,
     net: bb(g, round(me.won - me.paid + penalty)),
     pot: bb(g, g.pot),
+    stacks: Object.fromEntries(g.seats.map((s) => [s.position, bb(g, s.stack - s.won + s.paid)])),
     actions: g.log,
     summary,
     showdown: g.reveals

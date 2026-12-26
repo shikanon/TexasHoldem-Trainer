@@ -13,6 +13,8 @@ pub struct Node {
     actions: Vec<Move>,
     cards: Vec<String>,
     hands: Vec<Hand>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    opponent: Vec<EquityHand>,
     #[serde(skip_serializing_if = "Option::is_none")]
     continuation: Option<Continuation>,
 }
@@ -59,6 +61,34 @@ struct Hand {
     equity: f32,
     strategy: Vec<f32>,
     ev: Vec<f32>,
+}
+
+#[derive(Serialize)]
+struct EquityHand {
+    hand: String,
+    weight: f32,
+    equity: f32,
+}
+
+// hands() cached the joint reach for both players after applying the full path.
+fn opponent(game: &PostFlopGame) -> Result<Vec<EquityHand>, String> {
+    let other = 1 - game.current_player();
+    let equity = game.equity(other);
+    let mut result = Vec::new();
+    for (i, &weight) in game.normalized_weights(other).iter().enumerate() {
+        if weight <= 0.0 {
+            continue;
+        }
+        if !weight.is_finite() || !equity[i].is_finite() {
+            return Err("对手组合的权重或权益无效".into());
+        }
+        result.push(EquityHand {
+            hand: hole_to_string(game.private_cards(other)[i])?,
+            weight,
+            equity: equity[i].clamp(0.0, 1.0),
+        });
+    }
+    Ok(result)
 }
 
 #[derive(Serialize)]
@@ -215,6 +245,7 @@ pub fn node(game: &mut PostFlopGame, path: &[Step]) -> Result<Node, String> {
         cards: Vec::new(),
         actions: Vec::new(),
         hands: Vec::new(),
+        opponent: Vec::new(),
         continuation: None,
     };
     if game.is_chance_node() {
@@ -231,6 +262,7 @@ pub fn node(game: &mut PostFlopGame, path: &[Step]) -> Result<Node, String> {
             .map(|a| describe(a, last_bet))
             .collect();
         node.hands = hands(game, node.actions.len())?;
+        node.opponent = opponent(game)?;
         if matches!(path.last(), Some(Step::Card(_))) {
             node.continuation = Some(continuation(game)?);
         }

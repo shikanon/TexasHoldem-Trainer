@@ -1,0 +1,9 @@
+[package]
+name = "range-export"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+solver = { path = "../../.toolchain/training/gtopen/crates/solver" }
+serde_json = "1"

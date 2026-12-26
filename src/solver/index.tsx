@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Calculator,
+  BookMarked,
   CheckCircle2,
   Cpu,
   Download,
@@ -26,6 +27,8 @@ import {
   saveRecent,
   toSettings,
 } from './config'
+import { Library } from './Library'
+import { matchesSet, type TrainingSet } from './trainingSets'
 import { Config } from './Setup'
 import Results from './Results'
 import type { Estimate, Path, Progress, Result, Settings, SolverSeed } from './types'
@@ -158,6 +161,8 @@ export default function Solver({
 }) {
   const [form, set] = useState(() => initialForm(seed))
   const [recent, remember] = useState(readRecent)
+  const [library, openLibrary] = useState(false)
+  const [batch, openBatch] = useState<TrainingSet>()
   const [help, showHelp] = useState(false)
   const [intro, showIntro] = useState(seed)
   const [solution, solve] = useState<Solution>()
@@ -180,9 +185,9 @@ export default function Solver({
     say('')
     update(undefined)
   }
-  const run = async (path: Path, onlyEstimate = false) => {
+  const run = async (path: Path, onlyEstimate = false, item?: TrainingSet) => {
     if (action.current) return
-    const settings = toSettings(form)
+    const settings = item?.settings ?? toSettings(form)
     if (typeof settings === 'string') {
       warn(settings)
       return
@@ -212,12 +217,18 @@ export default function Solver({
             say('正在求解')
             break
           case 'result':
+            if (item && !matchesSet(item, event.node)) {
+              warn('本次结果与保存的行动或手牌筛选不一致。请检查牌局设置后重新求解。')
+              say('')
+              return
+            }
+            openBatch(item)
             show(event.estimate)
             solve({ result: event, settings, path })
             if (!path.length) remember(saveRecent(settings))
             expand(false)
             say('')
-            if (expanded) scrollUp()
+            if (expanded || item) scrollUp()
             break
         }
       })
@@ -251,11 +262,30 @@ export default function Solver({
           <strong>双人翻后</strong>
           <span>本地 DCFR · 无抽水</span>
         </div>
-        <button className="pc-link" onClick={() => showHelp(true)}>
-          <CircleHelp size={16} />
-          求解说明
-        </button>
+        <div className="row sl-top-tools">
+          {expanded && (
+            <button className="pc-link" disabled={busy} onClick={() => openLibrary(true)}>
+              <BookMarked size={16} />
+              我的训练组
+            </button>
+          )}
+          <button className="pc-link" onClick={() => showHelp(true)}>
+            <CircleHelp size={16} />
+            求解说明
+          </button>
+        </div>
       </div>
+      {library && (
+        <Library
+          close={() => openLibrary(false)}
+          replay={(item) => {
+            openLibrary(false)
+            change(fromSettings(item.settings))
+            scrollUp()
+            void run(item.path, false, item)
+          }}
+        />
+      )}
       {expanded && (
         <>
           {intro && (
@@ -385,6 +415,8 @@ export default function Solver({
             </div>
           )}
           <Results
+            batch={batch}
+            finishBatch={() => openBatch(undefined)}
             settings={solution.settings}
             result={solution.result}
             path={solution.path}

@@ -703,3 +703,65 @@
     gap: 15px;
   }
 }
+.home-practice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.home-practice button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  text-align: left;
+  border-radius: 14px;
+  padding: 15px 20px;
+  background: linear-gradient(110deg, #172624, #141b23);
+  border: 1px solid #273839;
+}
+.home-practice button:nth-child(2) {
+  background: linear-gradient(115deg, #24221f, #171c23);
+  border-color: #36332e;
+}
+.home-practice span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home-practice small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.home-practice button > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .home-practice button:hover {
+    border-color: #449581;
+  }
+}
+@container (max-width:740px) {
+  .home-practice {
+    gap: 8px;
+  }
+  .home-practice button {
+    padding: 12px;
+    gap: 8px;
+  }
+  .home-practice span {
+    display: grid;
+    gap: 3px;
+  }
+  .home-practice small {
+    font-size: 11px;
+  }
+}
+@container (max-width:440px) {
+  .home-practice button > svg:last-child {
+    display: none;
+  }
+  .home-practice button {
+    padding-inline: 9px;
+    gap: 6px;
+  }
+}

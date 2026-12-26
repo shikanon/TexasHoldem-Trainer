@@ -1,40 +1,20 @@
+import { variantSchema } from './study/variantSchema'
+import { setsKey, setsSchema } from './solver/trainingSets'
 import { settingsSchema } from './solver/validation'
 import { downloadJson } from './download'
 import { z } from 'zod'
 import { validSession, validSettings } from './strategy/tree'
 import { dateKey, type Profile, profileKey } from './state'
 
-const card = z.string().regex(/^[2-9TJQKA][shdc]$/)
+import { card, seat, handSchema } from './history/schema'
 const num = z.number().finite()
 const text = z.string().max(5000)
-const seat = z.number().int().min(2).max(9)
-const hand = z
-  .object({
-    id: text,
-    date: num,
-    mode: text,
-    position: text,
-    hole: z.array(card).length(2),
-    board: z
-      .array(card)
-      .max(5)
-      .refine((b) => [0, 3, 4, 5].includes(b.length)),
-    pot: num,
-    net: num,
-    placement: num.optional(),
-    entrants: num.optional(),
-    incomplete: z.boolean().optional(),
-    actions: z.array(z.object({ street: text, actor: text, action: text, pot: num })).min(1),
-    summary: text,
-    players: seat,
-    depth: num.positive(),
-    blind: num.positive(),
-    showdown: z.array(z.object({ position: text, cards: z.array(card), result: text })).optional(),
-  })
-  .refine((h) => new Set([...h.hole, ...h.board]).size === 2 + h.board.length)
 const attempt = z.object({
+  variant: variantSchema.optional(),
+  transferFrom: num.optional(),
   date: num,
   loss: num.optional(),
+  lossUnit: z.enum(['BB', 'ICM']).optional(),
   options: z.array(text).optional(),
   accepted: z.array(text).optional(),
   review: z.boolean().optional(),
@@ -51,7 +31,7 @@ const profile = z.object({
   four: z.boolean(),
   checks: z.array(text),
   claims: z.record(text, num),
-  hands: z.array(hand).max(750),
+  hands: z.array(handSchema).max(750),
   answers: z.array(attempt).max(2500),
   notes: z.record(text, text),
   starred: z.array(text),
@@ -82,6 +62,7 @@ const save = z
   .refine(validSession)
 const schema: Record<string, z.ZodType> = {
   [profileKey]: profile,
+  [setsKey]: setsSchema,
   'pl:learn:courses': z.array(text),
   'pl:learn:v1:cash': z.array(num.int().min(0).max(3)).max(36),
   'pl:learn:v1:mtt': z.array(num.int().min(0).max(3)).max(36),

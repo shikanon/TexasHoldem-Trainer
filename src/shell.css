@@ -475,3 +475,13 @@
     font-size: 14px;
   }
 }
+@media (max-width: 600px) {
+  .strategy-modes a {
+    white-space: nowrap;
+    font-size: clamp(11px, 3.35vw, 14px);
+    padding-inline: 2px;
+  }
+  .strategy-modes a:last-child {
+    flex: 0.66;
+  }
+}

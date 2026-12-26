@@ -1,3 +1,5 @@
+import { signature, setsSchema, matchesSet } from './trainingSets'
+import { groups, tags } from './groups'
 import { describe, expect, it } from 'vitest'
 import type { Node } from './types'
 import { presets } from './config'
@@ -69,4 +71,34 @@ describe('postflop result inspection', () => {
     expect(question).toContain('节选')
     expect(question.length).toBeLessThan(500)
   })
+})
+
+describe('postflop filters', () => {
+  it('keeps category probabilities reach-weighted and excludes unreachable hands', () => {
+    expect(groups(node).map((g) => [g.label, g.weight])).toEqual([
+      ['高牌', 6],
+      ['听同花', 3],
+      ['混合决策', 3],
+    ])
+    expect(tags(['2s', '3d', '4c'], node.hands[0])).toContain('单点听顺')
+    expect(tags(['Qd', 'Jc', '2d'], { ...node.hands[0], hand: 'Ts9s' })).toContain('多点听顺')
+    expect(tags(['2s', '3s', '4s', '5s'], { ...node.hands[0], hand: 'KdQc' })).toEqual(['高牌', '混合决策'])
+    expect(tags(['2s', '3s', '4c', '5d', '7c'], node.hands[0])).toEqual(['顺子', '混合决策'])
+  })
+})
+
+it('validates training sets before restoring the same path, actions and filter', () => {
+  const item = {
+    name: '转牌',
+    settings: { ...presets[2].data, board: node.board.slice(0, 3) },
+    path,
+    ...signature(node, path),
+    filter: '听同花',
+  }
+  const [valid] = setsSchema.parse([item])
+  expect(matchesSet(valid, node)).toBeTruthy()
+  expect(matchesSet({ ...valid, filter: '顺子' }, node)).toBeFalsy()
+  expect(matchesSet(valid, { ...node, actions: [node.actions[0]] })).toBeFalsy()
+  expect(setsSchema.safeParse([item, item]).success).toBe(false)
+  expect(setsSchema.safeParse([{ ...item, path: ['8h'] }]).success).toBe(false)
 })

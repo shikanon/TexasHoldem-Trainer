@@ -1,0 +1,84 @@
+// Export only the first-in, facing-open and opener-vs-three-bet lines.
+// The solve itself includes overcalls, cold raises and the fourth bet.
+use serde_json::{json, Value};
+use solver::preflop::{
+    equity::{class_label, EquityTable, EXACT_PATH, NUM_CLASSES},
+    PreflopSolver,
+};
+use std::{sync::Arc, time::Instant};
+
+fn walk(s: &PreflopSolver, path: &mut Vec<usize>, raisers: &[String], out: &mut Vec<Value>) {
+    let v = s.node_view(path).unwrap();
+    let Some(pos) = v.actor_pos else { return };
+    if raisers.len() < 2 || pos == raisers[0] {
+        let freq = v.strategy.unwrap();
+        let acts: Vec<_> = v
+            .actions
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let weights: Vec<_> = freq[i * NUM_CLASSES..(i + 1) * NUM_CLASSES]
+                    .iter()
+                    .map(|x| (x * 1000.).round() as u32)
+                    .collect();
+                json!({"kind":a.kind,"to":a.to,"mix":weights})
+            })
+            .collect();
+        out.push(json!({"pos":pos,"vs":raisers,"actions":acts,"pot":v.pot,"rare":v.low_reach}));
+        if raisers.len() == 2 {
+            return;
+        }
+    }
+    for (i, a) in v.actions.iter().enumerate() {
+        let mut line = raisers.to_vec();
+        match a.kind.as_str() {
+            "raise" | "jam" if line.len() < 2 => line.push(pos.clone()),
+            "fold" => (),
+            _ => continue,
+        }
+        path.push(i);
+        walk(s, path, &line, out);
+        path.pop();
+    }
+}
+fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    let seats: usize = args[1].parse().unwrap();
+    let depth: usize = args[2].parse().unwrap();
+    let iters: usize = args[3].parse().unwrap();
+    let rake: usize = args[4].parse().unwrap();
+    assert!((2..=6).contains(&seats));
+    let mut pos = ["UTG", "HJ", "CO", "BTN", "SB", "BB"][6 - seats..].to_vec();
+    if seats == 2 {
+        pos[0] = "BTN";
+    }
+    let mut posts = vec![0.; seats];
+    posts[seats - 2] = 0.5;
+    posts[seats - 1] = 1.;
+    let config = json!({"positions":pos,"stack":depth,"posts":posts,"ante":0.0,"limp":false,
+       "open_raises":[if depth<=40 {2.0}else{2.5}],"raise_mults":[3.0],"max_raises":3,"add_allin":false,
+       "allin_threshold":0.40,"rake_pct":rake,"rake_cap":3.0,"no_flop_no_drop":true,
+       "realization":"balanced","call_only_seats":[]});
+    let now = Instant::now();
+    let mut s = PreflopSolver::new(
+        serde_json::from_value(config.clone()).unwrap(),
+        Arc::new(EquityTable::load_or_build_exact(EXACT_PATH)),
+    )
+    .unwrap();
+    for i in 1..=iters {
+        s.iterate();
+        if i == 1 || i % 100 == 0 {
+            eprintln!("{seats} {depth} {rake}: {i} {:?}", now.elapsed())
+        }
+    }
+    let mut nodes = Vec::new();
+    walk(&s, &mut Vec::new(), &[], &mut nodes);
+    let classes: Vec<_> = (0..NUM_CLASSES).map(class_label).collect();
+    let gaps = s.br_gaps();
+    eprintln!("{} nodes, gaps {:?}", nodes.len(), gaps);
+    assert_eq!(nodes.len(), seats * seats - 1);
+    println!(
+        "{}",
+        json!({"config":config,"iterations":iters,"gaps":gaps,"classes":classes,"nodes":nodes})
+    );
+}

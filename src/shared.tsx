@@ -1,7 +1,12 @@
+export type Assessment = { index: number; loss: number; gap: number; best: string; oop: string; ip: string }
 export interface HandRecord {
+  assessments?: Assessment[]
   id: string
   date: number
   mode: string
+  stacks?: Record<string, number>
+  imported?: 'cash' | 'mtt' | 'json'
+  replayOnly?: string
   position: string
   hole: string[]
   board: string[]
@@ -18,7 +23,10 @@ export interface HandRecord {
   showdown?: { position: string; cards: string[]; result: string }[]
 }
 export interface Attempt {
+  variant?: import('./study/variantSchema').Variant
+  transferFrom?: number
   loss?: number
+  lossUnit?: 'BB' | 'ICM'
   options?: string[]
   accepted?: string[]
   review?: boolean

@@ -1,3 +1,4 @@
+import QuickBoard from '../QuickBoard'
 import { useState, useRef, useEffect } from 'react'
 import {
   ArrowRight,
@@ -276,6 +277,15 @@ function SpotCards({ cfg, change }: { cfg: Config; change: (patch: Partial<Confi
         ))}
       </div>
       <p className="muted">点牌位指定手牌和牌面，留空的牌位将随机发牌。</p>
+      {cfg.street > 0 && (
+        <QuickBoard
+          key={cfg.street}
+          board={cfg.board}
+          dead={cfg.hole}
+          size={boardSize[cfg.street]}
+          apply={(board) => change({ board })}
+        />
+      )}
       {picker !== null && (
         <Picker
           cfg={cfg}

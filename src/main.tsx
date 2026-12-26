@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useRef, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   LayoutGrid,
+  Crosshair,
   Swords,
   ScanLine,
   Map,
@@ -37,8 +38,11 @@ const ProfilePage = lazy(() => import('./Records').then((m) => ({ default: m.Pro
 const Tasks = lazy(() => import('./Records').then((m) => ({ default: m.Tasks })))
 const HistoryPage = lazy(() => import('./Records').then((m) => ({ default: m.HistoryPage })))
 const Preferences = lazy(() => import('./Records').then((m) => ({ default: m.Preferences })))
+const Focus = lazy(() => import('./Focus'))
 const TrainingMap = lazy(() => import('./TrainingMap'))
 const Learn = lazy(() => import('./learn'))
+const Cloud = lazy(() => import('./cloud'))
+const Preflop = lazy(() => import('./preflop'))
 const Solver = lazy(() => import('./solver'))
 const PushFold = lazy(() => import('./pushfold'))
 const Strategy = lazy(() => import('./strategy'))
@@ -54,6 +58,7 @@ const sections = [
       ['play', '实战训练', Swords],
       ['scenario', '场景训练', ScanLine],
       ['map', '特训地图', Map],
+      ['focus', '弱点特训', Crosshair],
     ],
   },
   {
@@ -75,8 +80,11 @@ const sections = [
 ] as const
 const titles: Record<string, string> = {
   ...Object.fromEntries(sections.flatMap((g) => g.items.map(([r, t]) => [r, t]))),
+  cloud: '云端求解',
+  preflop: '翻前范围库',
   strategy: 'GTO 策略',
   pushfold: 'GTO 策略',
+  recall: '默写范围',
   mistakes: '错题本',
   river: '决胜河牌',
   start: '新手入门',
@@ -102,6 +110,7 @@ function App() {
   const [modal, open] = useState('')
   const [error, setError] = useState(false)
   const [today, date] = useState(dateKey())
+  const [record, viewHand] = useState<string>()
   const [solveSeed, setSolveSeed] = useState<SolverSeed>()
   const [seed, setSeed] = useState<Seed>()
   const dirty = useRef(false)
@@ -124,6 +133,7 @@ function App() {
       if (history.state === null) history.replaceState({ pokerLab: true }, '')
       open('')
       setPage(current())
+      if (current() !== 'history') viewHand(undefined)
       if (current() !== 'solver') setSolveSeed(undefined)
       if (current() !== 'scenario') setSeed(undefined)
       window.scrollTo(0, 0)
@@ -171,8 +181,11 @@ function App() {
   const active =
     (
       {
+        cloud: 'solver',
+        preflop: 'solver',
         strategy: 'solver',
         pushfold: 'solver',
+        recall: 'solver',
         river: 'map',
         mistakes: 'history',
         start: 'learn',
@@ -204,26 +217,39 @@ function App() {
       case 'quick':
       case 'play':
         return <Play name={p.name} go={go} mode={page} seed={seed} hands={p.hands} onHand={onHand} />
+      case 'cloud':
+      case 'preflop':
       case 'solver':
       case 'pushfold':
+      case 'recall':
       case 'strategy':
         return (
           <>
             <nav className="strategy-modes" aria-label="策略模式">
               {[
                 ['solver', '翻后求解'],
+                ['preflop', '翻前范围'],
                 ['pushfold', '翻前推弃'],
                 ['strategy', '教学推演'],
+                ['cloud', '云端'],
               ].map(([id, label]) => (
-                <a key={id} href={'#/' + id} aria-current={page === id ? 'page' : undefined}>
+                <a
+                  key={id}
+                  href={'#/' + id}
+                  aria-current={(page === 'recall' ? 'pushfold' : page) === id ? 'page' : undefined}
+                >
                   {label}
                 </a>
               ))}
             </nav>
-            {page === 'solver' ? (
+            {page === 'cloud' ? (
+              <Cloud />
+            ) : page === 'solver' ? (
               <Solver seed={solveSeed} onAnswer={onAnswer} />
-            ) : page === 'pushfold' ? (
-              <PushFold onAnswer={onAnswer} />
+            ) : page === 'preflop' ? (
+              <Preflop openSolver={openSolver} onAnswer={onAnswer} />
+            ) : page === 'pushfold' || page === 'recall' ? (
+              <PushFold blind={page === 'recall'} onAnswer={onAnswer} />
             ) : (
               <Strategy go={go} openSolver={openSolver} onAnswer={onAnswer} />
             )}
@@ -235,6 +261,8 @@ function App() {
       case 'mtt':
       case 'cash':
         return <Learn mode={page} go={go} onAnswer={onAnswer} />
+      case 'focus':
+        return <Focus {...props} onAnswer={onAnswer} />
       case 'map':
         return (
           <TrainingMap
@@ -252,6 +280,7 @@ function App() {
       case 'history':
         return (
           <HistoryPage
+            initialId={record}
             openSolver={openSolver}
             onAnswer={onAnswer}
             errorsOnly={page === 'mistakes'}
@@ -265,7 +294,15 @@ function App() {
       case 'tools':
         return <Tools openSolver={openSolver} />
       case 'profile':
-        return <ProfilePage {...props} />
+        return (
+          <ProfilePage
+            {...props}
+            replay={(id) => {
+              viewHand(id)
+              go('history')
+            }}
+          />
+        )
       case 'settings':
         return <Preferences {...props} />
       case 'tasks':
