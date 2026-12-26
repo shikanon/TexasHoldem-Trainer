@@ -1,0 +1,89 @@
+.manual :is(input, select) {
+  width: 104px;
+}
+.manual-log {
+  display: grid;
+  gap: 12px;
+  max-height: 420px;
+  overflow: auto;
+}
+.manual-log > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.manual-log b {
+  min-width: 48px;
+}
+.manual-log small {
+  color: var(--muted);
+}
+.manual-status {
+  display: grid;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 18px;
+  background: radial-gradient(circle at center, #154b44, #10312d);
+}
+.manual-deck {
+  display: grid;
+  gap: 6px;
+}
+.manual-deck > div {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 3px;
+}
+.manual-deck button {
+  display: flex;
+  justify-content: center;
+}
+.manual-deck button:disabled {
+  opacity: 0.24;
+}
+.manual-deck button:hover:enabled {
+  transform: translateY(-3px);
+}
+.manual-deck .pl-card {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5/7;
+  font-size: clamp(14px, 1.3vw, 24px);
+  border-radius: 4px;
+}
+.manual-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(25%, 1fr));
+  gap: 6px;
+}
+.manual-actions .btn {
+  padding: 6px;
+}
+@media (max-width: 640px) {
+  .manual-status {
+    padding: 13px;
+  }
+  .manual-status .pl-card {
+    --w: 26px;
+  }
+  .manual-deck > div {
+    gap: 2px;
+  }
+  .manual-deck .pl-card {
+    font-size: clamp(11px, 3.5vw, 15px);
+    aspect-ratio: auto;
+    height: 38px;
+  }
+}
+@media (max-width: 430px) {
+  .manual-deck > div {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .manual-deck .pl-card {
+    font-size: 15px;
+  }
+  .manual-deck {
+    gap: 9px;
+  }
+}

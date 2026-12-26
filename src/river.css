@@ -1,0 +1,49 @@
+.river-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.river-range > div {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 7px;
+  border-radius: 9px;
+  background: #0d1218;
+}
+.river-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.river-btns .btn.primary:disabled {
+  opacity: 0.95;
+}
+.river-main p,
+.river-main + .stack p {
+  line-height: 1.8;
+}
+@media (max-width: 640px) {
+  .river-range {
+    gap: 5px;
+  }
+  .river-range .pl-sm {
+    --w: 24px;
+  }
+  .river-range > div {
+    padding: 4px;
+  }
+  .river-main {
+    gap: 12px;
+  }
+  .river-main .drill-table {
+    padding: 13px 0;
+    gap: 8px;
+  }
+  .river-main .pl-lg {
+    --w: 48px;
+  }
+  .river-main .pl-md {
+    --w: 36px;
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "lang": "zh-CN",
+  "name": "PokerLab 德州扑克训练场",
+  "short_name": "PokerLab",
+  "description": "实战、场景训练、起手牌范围与牌局复盘。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0c0f14",
+  "background_color": "#0c0f14",
+  "icons": [
+    { "src": "./pokerlab-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./pokerlab-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "实战训练", "url": "./#/play" },
+    { "name": "GTO 策略", "url": "./#/strategy" },
+    { "name": "极速复盘", "url": "./#/history" }
+  ]
+}

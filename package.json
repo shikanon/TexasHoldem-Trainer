@@ -1,0 +1,34 @@
+{
+  "name": "pokerlab-trainer",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run src",
+    "test:e2e": "npm run solver:build && npm run build && playwright test",
+    "start": "npm run solver:build && npm run build && vite preview --host 0.0.0.0 --port 4173 --strictPort",
+    "check": "tsc --noEmit && vitest run src",
+    "solver:build": "node server/build.mjs",
+    "solver:test": "node server/build.mjs test"
+  },
+  "dependencies": {
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
+  }
+}
