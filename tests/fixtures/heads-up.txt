@@ -1,0 +1,26 @@
+PokerStars Hand #90000000000000001: Hold'em No Limit ($0.50/$1.00 USD) - 2026/07/15 14:05:00 ET
+Table 'Practice' 2-max Seat #3 is the button
+Seat 3: Trainee ($100 in chips)
+Seat 5: Rival ($80 in chips)
+Trainee: posts small blind $0.50
+Rival: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Trainee [Ah Qh]
+Trainee: raises $2 to $3
+Rival: calls $2
+*** FLOP *** [As 7d 2c]
+Rival: checks
+Trainee: checks
+*** TURN *** [As 7d 2c] [3h]
+Rival: checks
+Trainee: checks
+*** RIVER *** [As 7d 2c 3h] [Jc]
+Rival: bets $3
+Trainee: calls $3
+*** SHOW DOWN ***
+Rival: shows [Kh Kc] (a pair of Kings)
+Trainee: shows [Ah Qh] (a pair of Aces)
+Trainee collected $11.50 from pot
+*** SUMMARY ***
+Total pot $12 | Rake $0.50
+Board [As 7d 2c 3h Jc]

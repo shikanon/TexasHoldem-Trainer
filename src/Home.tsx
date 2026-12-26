@@ -19,6 +19,7 @@ import {
 import { getProgress } from './learn/progress'
 import { Art, Coin, Meter, More } from './parts'
 import { tasks, trainedHands, type Task, type PageProps } from './state'
+import { mistakes } from './review'
 import './home.css'
 
 const tiles = [
@@ -112,6 +113,7 @@ function Exam({ mtt = false, go }: { mtt?: boolean; go: PageProps['go'] }) {
 export default function Home(props: PageProps) {
   const { go, p } = props
   const [tab, set] = useState(0)
+  const pending = mistakes(p.answers).filter((m) => !m.solved && m.original.options?.length).length
   return (
     <div className="home">
       <section className="hero">
@@ -151,6 +153,24 @@ export default function Home(props: PageProps) {
             <Art name={route} />
           </button>
         ))}
+      </div>
+      <div className="home-practice">
+        <button onClick={() => go('focus')}>
+          <Crosshair className="accent" size={21} />
+          <span>
+            <b>弱点特训</b>
+            <small>{pending ? pending + ' 题待纠正' : '按 EV 损失优先重练'}</small>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+        <button onClick={() => go('recall')}>
+          <Grid2x2 size={20} color="var(--gold)" />
+          <span>
+            <b>默写范围</b>
+            <small>推弃策略 · 169 类手牌</small>
+          </span>
+          <ChevronRight size={16} />
+        </button>
       </div>
       <div className="home-panels">
         <div className="panel home-assess">

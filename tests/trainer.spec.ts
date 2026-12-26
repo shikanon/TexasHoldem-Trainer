@@ -237,6 +237,10 @@ test('缓存后离线进入尚未访问过的模块', async ({ page, context, br
   await expect(other.getByText(/每类起手牌抽样/)).toBeVisible()
   await other.goto(server.origin + '#/cash')
   await expect(button(other, '开始测试')).toBeVisible()
+  await other.goto(server.origin + '#/preflop')
+  await expect(other.locator('.study-matrix button')).toHaveCount(338)
+  await other.getByLabel('有效筹码').selectOption('200')
+  await expect(other.getByText(/有效后手 197.5 BB/)).toBeVisible()
   await other.close()
 })
 test('每日特训任务达到条件后仅能领取一次', async ({ page }) => {

@@ -1,0 +1,103 @@
+.fc {
+  container-type: inline-size;
+}
+.fc-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.fc-modes button {
+  background: var(--panel);
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 16px 20px;
+}
+.fc-modes button[aria-pressed='true'] {
+  background: linear-gradient(115deg, #143d33, #132827);
+  border-color: #33866b;
+  color: var(--accent);
+}
+.fc-modes b {
+  font-size: 24px;
+}
+.fc-modes small,
+.fc-topics span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fc-topics {
+  display: grid;
+  gap: 8px;
+}
+.fc-topics button {
+  background: #0f151d;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.fc-topics button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px #349c7a;
+  background: #142e2c;
+}
+.fc-topics .between {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.fc-topics button > div:last-child {
+  background: var(--raised);
+  height: 6px;
+  border-radius: 8px;
+}
+.fc-topics i {
+  display: block;
+  background: linear-gradient(to right, #298e80, var(--accent));
+  height: 100%;
+  border-radius: 8px;
+}
+.fc-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 24px 0;
+}
+.fc p,
+.fc-question {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.fc-options {
+  display: grid;
+  gap: 8px;
+}
+.fc-options .btn {
+  padding-block: 9px;
+}
+.fc-options button:disabled {
+  opacity: 0.85;
+}
+.fc-options button.rec-neg {
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+@container (max-width:580px) {
+  .fc-modes {
+    gap: 5px;
+  }
+  .fc-modes button {
+    padding: 10px 7px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+  .fc-modes button b {
+    font-size: 18px;
+  }
+  .fc-modes small {
+    font-size: 11px;
+  }
+}

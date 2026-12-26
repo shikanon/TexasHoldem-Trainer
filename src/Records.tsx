@@ -1,3 +1,6 @@
+import { ImportHands } from './history/ImportHands'
+import { Analysis } from './history/Analysis'
+import Diagnostics from './history/Diagnostics'
 import type { OpenSolver } from './solver/types'
 import { downloadJson } from './download'
 import { useEffect, useRef, useState } from 'react'
@@ -40,6 +43,7 @@ import { Cards, Coin, Dialog, Meter, More, Tabs } from './parts'
 import { TaskList } from './Home'
 import { getLessonProgress } from './learn/progress'
 import { shuffle } from './poker'
+import { mistakes, questionKey, answerReview, reviewRoute } from './review'
 import type { Attempt, HandRecord } from './shared'
 import { boardSize, streets, type Seed } from './play/engine'
 
@@ -125,7 +129,7 @@ function Wrong({
   function retry(value: string) {
     choose(value)
     set(true)
-    onAnswer({ ...a, selected: value, ok: accepted.includes(value), review: true })
+    onAnswer(answerReview(a, value))
   }
   const [show, set] = useState(false)
   return (
@@ -173,20 +177,7 @@ function Wrong({
           <span className="muted">原选择　{a.selected}</span>
           <strong className="accent">参考答案　{a.correct}</strong>
           <p>{a.explanation}</p>
-          <More
-            label="回到练习"
-            click={() =>
-              go(
-                {
-                  river: 'river',
-                  lesson: 'learn',
-                  map: 'map',
-                  strategy: 'strategy',
-                  test: a.topic.includes('锦标赛') ? 'mtt' : 'cash',
-                }[a.source],
-              )
-            }
-          />
+          <More label="回到练习" click={() => go(reviewRoute(a))} />
         </>
       )}
     </article>
@@ -329,6 +320,7 @@ function Replay({
             )}
             <button
               className="btn ghost"
+              disabled={!h.hole.length}
               onClick={() =>
                 repeat({
                   board,
@@ -407,6 +399,24 @@ function Replay({
           </label>
         </div>
       </div>
+      <Analysis
+        h={h}
+        seek={seek}
+        openSolver={openSolver}
+        record={(grade) =>
+          patch((prev) => ({
+            ...prev,
+            hands: prev.hands.map((item) =>
+              item.id !== h.id
+                ? item
+                : {
+                    ...item,
+                    assessments: [grade, ...(item.assessments ?? []).filter((g) => g.index !== grade.index)],
+                  },
+            ),
+          }))
+        }
+      />
     </div>
   )
 }
@@ -415,16 +425,18 @@ export function HistoryPage(
   props: PageProps & {
     openSolver: OpenSolver
     repeat: Repeat
+    initialId?: string
     errorsOnly: boolean
     onAnswer: (a: Attempt) => void
   },
 ) {
   const { p, go } = props
   const [tab, set] = useState(props.errorsOnly ? 2 : 0),
-    [id, select] = useState(''),
+    [id, select] = useState(props.initialId ?? ''),
     [filter, mode] = useState(''),
     [query, search] = useState(''),
     [limit, more] = useState(15)
+  const [importing, showImport] = useState(false)
   const [manual, edit] = useState(false)
   if (manual)
     return (
@@ -443,14 +455,8 @@ export function HistoryPage(
     )
   const h = p.hands.find((x) => x.id === id)
   if (h) return <Replay {...props} h={h} back={() => select('')} />
-  const mistakeMap = new Map<string, Answer>()
-  const last = new Map<string, boolean>()
-  for (const a of p.answers) {
-    const key = a.source + a.topic + a.question
-    if (!last.has(key)) last.set(key, a.ok)
-    if (!a.ok && !a.review && !mistakeMap.has(key)) mistakeMap.set(key, a)
-  }
-  const mistakes = Array.from(mistakeMap.values())
+  const catalog = mistakes(p.answers)
+  const solved = new Set(catalog.filter((m) => m.solved).map((m) => m.key))
   const text = query.trim().toLowerCase()
   const hands = p.hands.filter(
     (h) =>
@@ -461,18 +467,37 @@ export function HistoryPage(
         .toLowerCase()
         .includes(text),
   )
-  const errors = mistakes.filter((a) =>
-    [a.topic, a.question, a.explanation].join(' ').toLowerCase().includes(text),
-  )
+  const errors = catalog
+    .map((m) => m.original)
+    .filter((a) => [a.topic, a.question, a.explanation].join(' ').toLowerCase().includes(text))
   const count = tab === 2 ? errors.length : hands.length
   return (
     <div className="stack">
       <div className="between rec-heading">
         <h2>牌局与错题</h2>
-        <button className="btn primary" onClick={() => edit(true)}>
-          <NotebookPen size={17} />
-          手动录牌
-        </button>
+        {importing && (
+          <ImportHands
+            {...props}
+            close={() => showImport(false)}
+            done={() => {
+              showImport(false)
+              set(0)
+              mode('导入牌谱')
+              search('')
+              more(15)
+            }}
+          />
+        )}
+        <div className="study-filters">
+          <button className="btn" onClick={() => showImport(true)}>
+            <Upload size={16} />
+            批量导入
+          </button>
+          <button className="btn primary" onClick={() => edit(true)}>
+            <NotebookPen size={17} />
+            手动录牌
+          </button>
+        </div>
       </div>
       <div className="between rec-filters">
         <Tabs
@@ -497,13 +522,24 @@ export function HistoryPage(
           {tab !== 2 && (
             <select aria-label="对局类型" value={filter} onChange={(e) => mode(e.target.value)}>
               <option value="">全部类型</option>
-              {['常规实战', '鱿鱼对局', '锦标赛', '场景训练', '手动录牌'].map((t) => (
+              {['常规实战', '鱿鱼对局', '锦标赛', '场景训练', '手动录牌', '导入牌谱'].map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>
           )}
         </div>
       </div>
+      {tab === 2 && catalog.length > 0 && (
+        <button className="panel between rec-focus" onClick={() => go('focus')}>
+          <span className="row">
+            <Target className="accent" size={18} />
+            弱点特训
+          </span>
+          <span className="row muted">
+            按损失优先重练 <ChevronRight size={16} />
+          </span>
+        </button>
+      )}
       {count === 0 ? (
         <div className="panel empty-rec">
           <History size={36} className="accent" />
@@ -543,7 +579,7 @@ export function HistoryPage(
               a={a}
               key={a.date + '-' + i}
               go={go}
-              solved={last.get(a.source + a.topic + a.question) === true}
+              solved={solved.has(questionKey(a))}
               onAnswer={props.onAnswer}
             />
           ))
@@ -630,7 +666,7 @@ function Line({ hands }: { hands: HandRecord[] }) {
   )
 }
 
-export function ProfilePage({ p, go }: PageProps) {
+export function ProfilePage({ p, go, replay }: PageProps & { replay: (id: string) => void }) {
   const [period, set] = useState(0)
   const filtered = (r: { date: number }) => !period || day(r.date) >= dateKey(period === 1 ? -6 : -29)
   const hands = p.hands.filter(filtered).filter(isCash)
@@ -659,6 +695,7 @@ export function ProfilePage({ p, go }: PageProps) {
           <Settings2 size={18} />
         </button>
       </div>
+      <Diagnostics hands={p.hands.filter(filtered)} open={replay} />
       <div className="rec-metrics">
         {[
           ['常规与鱿鱼', n],
@@ -723,7 +760,7 @@ export function ProfilePage({ p, go }: PageProps) {
           <div className="panel stack">
             <div className="between">
               <h3>优先复习</h3>
-              <More label="错题本" click={() => go('mistakes')} />
+              <More label="弱点特训" click={() => go('focus')} />
             </div>
             {topics.length ? (
               topics.slice(0, 6).map((t) => (

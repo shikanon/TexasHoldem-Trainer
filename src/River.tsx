@@ -61,6 +61,7 @@ export default function River({ p, go, onAnswer }: PageProps & { onAnswer: (atte
     select(action)
     onAnswer({
       source: 'river',
+      variant: { kind: 'river', mtt },
       options: ['弃牌', '跟注'],
       topic: topics[tab],
       question:
@@ -81,6 +82,7 @@ export default function River({ p, go, onAnswer }: PageProps & { onAnswer: (atte
       selected: action,
       ok: action === correct,
       explanation,
+      lossUnit: mtt ? 'ICM' : 'BB',
       loss: action === correct ? 0 : Math.abs(diff),
     })
   }

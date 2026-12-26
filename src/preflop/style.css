@@ -1,0 +1,20 @@
+.pf-choices label {
+  display: flex;
+  flex: 1;
+  min-width: min(100%, 116px);
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pf-choices select {
+  font-weight: 650;
+  color: var(--text);
+  font-size: 15px;
+}
+@media (max-width: 480px) {
+  .pf-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

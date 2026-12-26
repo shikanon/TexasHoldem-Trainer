@@ -304,3 +304,29 @@
 .pf-payouts b {
   color: var(--text);
 }
+.btn.pf-recall {
+  background: #173831;
+  color: var(--accent);
+  border: 1px solid #2a594d;
+}
+.pf-blind {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pf-blind .pf-recall {
+  background: var(--accent);
+  color: #092620;
+}
+.pf-blind-intro .pf-situation {
+  text-align: center;
+  min-height: 206px;
+  align-content: center;
+}
+.pf-blind-intro .pf-situation .pl-card:first-child {
+  transform: rotate(-9deg) translateX(6px);
+}
+.pf-blind-intro .pf-situation .pl-card:last-child {
+  transform: rotate(9deg) translateX(-6px);
+}
+.pf-blind-intro p {
+  line-height: 1.8;
+}

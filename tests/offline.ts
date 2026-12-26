@@ -11,6 +11,7 @@ export async function startOneUseServer() {
     '.js': 'text/javascript; charset=utf-8',
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css',
+    '.json': 'application/json',
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
     '.webp': 'image/webp',
@@ -19,7 +20,7 @@ export async function startOneUseServer() {
   const server = createServer(async (req, res) => {
     const file = req.url === '/' ? 'index.html' : (req.url?.slice(1) ?? '')
     const type = types[extname(file)]
-    if (!type || !/^(?:assets\/)?[\w.-]+$/.test(file)) {
+    if (!type || !/^(?:(?:assets|preflop)\/)?[\w.-]+$/.test(file)) {
       res.writeHead(404).end()
       return
     }

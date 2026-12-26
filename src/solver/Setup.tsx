@@ -1,3 +1,4 @@
+import QuickBoard from '../QuickBoard'
 import { solverRangeLength } from './validation'
 import { useState } from 'react'
 import { ArrowUpDown, Check, ChevronDown, Dices, History, Plus, RotateCcw } from 'lucide-react'
@@ -105,6 +106,14 @@ export function Config({ form: f, edit, recent }: Props) {
                 </button>
               ))}
             </div>
+            <QuickBoard
+              key={board.length}
+              board={board}
+              apply={(cards) => {
+                patch({ board: cards })
+                set(undefined)
+              }}
+            />
           </div>
           {choose !== undefined && (
             <div className="pc-picker">

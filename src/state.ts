@@ -60,7 +60,7 @@ export function isCash(h: HandRecord) {
   return h.mode === '常规实战' || h.mode === '鱿鱼对局'
 }
 export function trainedHands(p: Profile) {
-  return p.hands.filter((h) => h.mode !== '手动录牌')
+  return p.hands.filter((h) => h.mode !== '手动录牌' && !h.imported)
 }
 export function appendHand(p: Profile, h: HandRecord) {
   if (p.hands.some((a) => a.id === h.id)) return p

@@ -39,6 +39,7 @@ export type Node = {
   actions: Action[]
   cards: string[]
   hands: Hand[]
+  opponent?: Pick<Hand, 'hand' | 'weight' | 'equity'>[]
 }
 export type Estimate = {
   type: 'estimate'

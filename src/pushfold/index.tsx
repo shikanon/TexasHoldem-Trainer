@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Download, GraduationCap, SlidersHorizontal } from 'lucide-react'
+import { CheckCircle2, Download, GraduationCap, Paintbrush, SlidersHorizontal } from 'lucide-react'
 import { grid } from '../calculators/range'
 import { downloadJson } from '../download'
 import { Cards, Dialog } from '../parts'
@@ -8,6 +8,7 @@ import { parseTournament, validTournament } from './tournament'
 import { bb, description, draw, grade, handStats, pct, unit, type Seat } from './hand'
 import type { Solution } from './solve'
 import './style.css'
+import Recall from './Recall'
 
 interface Props {
   onAnswer?: (a: Attempt) => void
@@ -49,18 +50,25 @@ function exportSolution(s: Solution) {
   })
 }
 
-function Drill({ s, seat, onAnswer, close }: Props & { s: Solution; seat: Seat; close: () => void }) {
-  const [hand, setHand] = useState(() => draw(s, seat))
+function Drill({
+  s,
+  seat,
+  onAnswer,
+  close,
+  queue,
+}: Props & { s: Solution; seat: Seat; close: () => void; queue?: number[] }) {
+  const [hand, setHand] = useState(() => queue?.[0] ?? draw(s, seat))
+  const total = queue?.length ?? 10
   const [answers, setAnswers] = useState<Attempt[]>([])
   const [answer, setAnswer] = useState<Attempt>()
   const code = grid[hand]
   const options = [seat === 'SB' ? '全下' : '跟注', '弃牌']
-  const end = answers.length === 10
+  const end = answers.length === total
   return (
     <Dialog title="推弃练习" close={close}>
       <div className="between">
         <b>
-          {seat} · {answers.length + Number(!answer)}/10
+          {seat} · {answers.length + Number(!answer)}/{total}
         </b>
         <span className="muted">答对 {answers.filter((a) => a.ok).length} 题</span>
       </div>
@@ -88,8 +96,7 @@ function Drill({ s, seat, onAnswer, close }: Props & { s: Solution; seat: Seat; 
               const a = grade(s, seat, hand, idx === 0)
               setAnswer(a)
               setAnswers([...answers, a])
-              // Global history uses BB for aggregate loss. Do not mix in ICM points.
-              onAnswer?.(s.tournament ? { ...a, loss: undefined } : a)
+              onAnswer?.(a)
             }}
           >
             {opt}
@@ -111,7 +118,7 @@ function Drill({ s, seat, onAnswer, close }: Props & { s: Solution; seat: Seat; 
             className="btn primary"
             onClick={() => {
               if (end) return close()
-              setHand(draw(s, seat))
+              setHand(queue?.[answers.length] ?? draw(s, seat))
               setAnswer(undefined)
             }}
           >
@@ -254,9 +261,11 @@ function Matrix({
   )
 }
 
-export default function PushFold({ onAnswer }: Props) {
+export default function PushFold({ onAnswer, blind = false }: Props & { blind?: boolean }) {
   const [seat, setSeat] = useState<Seat>('SB')
   const [i, select] = useState(() => grid.indexOf('76s'))
+  const [recall, showRecall] = useState(false)
+  const [queue, practice] = useState<number[]>()
   const [stack, setStack] = useState('10')
   const [perPlayer, setPerPlayer] = useState('0')
   const [icm, setIcm] = useState(false)
@@ -310,7 +319,11 @@ export default function PushFold({ onAnswer }: Props) {
       : undefined
   return (
     <div className="pf-root">
-      <div className="pf-layout">
+      {s && recall && <Recall s={s} seat={seat} close={() => showRecall(false)} practice={practice} />}
+      {s && queue && (
+        <Drill s={s} seat={seat} queue={queue} onAnswer={onAnswer} close={() => practice(undefined)} />
+      )}
+      <div className={blind ? 'pf-layout pf-blind' : 'pf-layout'}>
         <section className="panel pf-config">
           <h3 className="row">
             <SlidersHorizontal size={17} />
@@ -423,6 +436,24 @@ export default function PushFold({ onAnswer }: Props) {
               {!valid && <p role="alert">有效筹码需大于 1 且不超过 100 BB，每人前注为 0–1 BB。</p>}
             </>
           )}
+          {blind && (
+            <div className="pf-seats">
+              <button aria-pressed={seat === 'SB'} onClick={() => setSeat('SB')}>
+                SB 小盲 · 推或弃
+              </button>
+              <button aria-pressed={seat === 'BB'} onClick={() => setSeat('BB')}>
+                BB 大盲 · 跟或弃
+              </button>
+            </div>
+          )}
+          <button
+            className="btn pf-recall"
+            disabled={!s || s.gap > s.target || (seat === 'BB' && !s.pushRate)}
+            onClick={() => showRecall(true)}
+          >
+            <Paintbrush size={16} />
+            默写范围 · {seat === 'SB' ? '小盲全下' : '大盲跟注'}
+          </button>
           {depth > 20 && (
             <p className="pf-warning">
               深筹码时，平跟和小额加注也很常见。本页只比较全下和弃牌，无法评估其他开局方式。
@@ -430,7 +461,26 @@ export default function PushFold({ onAnswer }: Props) {
           )}
         </section>
         <div className="pf-output">
-          {s ? (
+          {s && blind ? (
+            <section className="panel stack pf-blind-intro">
+              <div className="pf-situation">
+                <Cards size="lg" cards={['?', '?']} />
+                <h2>{seat === 'SB' ? '哪些牌值得全下？' : '哪些牌值得跟注？'}</h2>
+                <span>
+                  有效 {depth} BB · {s.tournament ? '锦标赛 ICM' : '筹码 EV'}
+                </span>
+              </div>
+              <h3>先画出你的范围，再看答案</h3>
+              <p className="muted">
+                调整筹码与位置，试着填出 169 类起手牌的{seat === 'SB' ? '全下' : '跟注'}
+                频率。提交后查看哪些牌打得太宽或太紧，以及每次决策的平均 EV 损失。
+              </p>
+              {s.gap > s.target && <p className="pf-warning">本次求解未达到目标精度，请更换参数。</p>}
+              <a className="btn ghost" href="#/pushfold">
+                进入翻前推弃研究
+              </a>
+            </section>
+          ) : s ? (
             <Matrix s={s} onAnswer={onAnswer} seat={seat} setSeat={setSeat} i={i} select={select} />
           ) : (
             <div className="panel pf-wait" role="status">
@@ -449,7 +499,7 @@ export default function PushFold({ onAnswer }: Props) {
             </div>
           )}
         </div>
-        {s && (
+        {s && !blind && (
           <section className="panel pf-info">
             <div className="between">
               <h3>求解报告</h3>

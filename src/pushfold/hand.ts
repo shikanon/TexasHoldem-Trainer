@@ -45,6 +45,7 @@ export function grade(s: Solution, seat: Seat, i: number, play: boolean): Attemp
   const accepted = Math.abs(diff) <= 0.01 + 1e-9 ? options : [correct]
   return {
     source: 'strategy',
+    variant: { kind: 'push', params: { depth: s.depth, ante: s.ante, tournament: s.tournament }, seat, k: i },
     topic: s.tournament ? 'ICM 求解 · 翻前推弃' : 'GTO 求解 · 翻前推弃',
     question:
       description(s) +
@@ -61,6 +62,7 @@ export function grade(s: Solution, seat: Seat, i: number, play: boolean): Attemp
     selected,
     correct,
     loss,
+    lossUnit: s.tournament ? 'ICM' : 'BB',
     ok: accepted.includes(selected),
     explanation:
       '本次求解中' +

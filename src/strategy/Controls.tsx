@@ -1,3 +1,4 @@
+import QuickBoard from '../QuickBoard'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, ChevronRight, GraduationCap, Shuffle, Trash2, X } from 'lucide-react'
 import { deck, evaluate, handName, shuffle } from '../poker'
@@ -193,6 +194,7 @@ export function BoardPicker({
           随机
         </button>
       </div>
+      {n === 3 && <QuickBoard board={chosen} size={3} short={short} apply={set} />}
       <div className="st-picker">
         {Object.entries(symbols).map(([s, symbol]) => (
           <div key={s} className={'st-suit st-suit-' + s}>

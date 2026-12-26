@@ -75,6 +75,13 @@ export function grade(node: Node, path: Path, hand: Hand, i: number, settings?: 
   const abridge = (s: string) => (s.length > 120 ? s.slice(0, 120) + '…（节选）' : s)
   return {
     source: 'strategy',
+    variant:
+      settings &&
+      settings.oop.length + settings.ip.length < 6000 &&
+      (node.player === 'oop' || node.player === 'ip') &&
+      !allowed(hand.ev[i])
+        ? { kind: 'post', settings, path, hand: hand.hand, player: node.player }
+        : undefined,
     topic: 'GTO 求解 · ' + streets[node.board.length],
     question: [
       node.player.toUpperCase() + ' 持 ' + cards(hand.hand).map(cardLabel).join(' '),
@@ -99,5 +106,6 @@ export function grade(node: Node, path: Path, hand: Hand, i: number, settings?: 
       '。EV 损失为所选动作与最高 EV 之差，混合策略中多个动作可能接近等值。',
     ok: allowed(hand.ev[i]),
     loss,
+    lossUnit: 'BB',
   }
 }
