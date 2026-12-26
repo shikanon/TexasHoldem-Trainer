@@ -1,0 +1,28 @@
+Winamax Poker - CashGame - HandId: #11111111111111111-23-2445 - Holdem no limit (0.5€/1€) - 2026/07/17 12:30:00 UTC
+Table: 'Practice' 6-max (real money) Seat #3 is the button
+Seat 1: North (100€)
+Seat 3: South (97€)
+*** ANTE/BLINDS ***
+South posts small blind 0.5€
+North posts big blind 1€
+Dealt to South [As Kh]
+*** PRE-FLOP ***
+South raises 2€ to 3€
+North calls 2€
+*** FLOP *** [7d Jc 3h]
+North checks
+South checks
+*** TURN *** [7d Jc 3h][Ah]
+North checks
+South bets 3€
+North calls 3€
+*** RIVER *** [7d Jc 3h Ah][8h]
+North checks
+South checks
+*** SHOW DOWN ***
+North shows [Jd Td]
+South shows [As Kh]
+South collected 11.4€ from pot
+*** SUMMARY ***
+Total pot 12€ | Rake 0.6€
+Board [7d Jc 3h Ah 8h]

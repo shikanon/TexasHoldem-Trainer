@@ -1,3 +1,5 @@
+import { Library as ArchiveLibrary } from './history/Library'
+import { writeHand, type Saved } from './history/archive'
 import { ImportHands } from './history/ImportHands'
 import { Analysis } from './history/Analysis'
 import Diagnostics from './history/Diagnostics'
@@ -438,6 +440,85 @@ export function HistoryPage(
     [limit, more] = useState(15)
   const [importing, showImport] = useState(false)
   const [manual, edit] = useState(false)
+  const [inLibrary, library] = useState(false),
+    [batch, selectBatch] = useState(0),
+    [version, refresh] = useState(0),
+    [notice, notify] = useState('')
+  const [saved, choose] = useState<Saved>()
+  const dialog = importing && (
+    <ImportHands
+      {...props}
+      archived={(batch, count, duplicates) => {
+        showImport(false)
+        selectBatch(count ? batch : 0)
+        refresh((v) => v + 1)
+        library(true)
+        notify('已存入 ' + count + ' 手，库内重复 ' + duplicates + ' 手。')
+      }}
+      close={() => showImport(false)}
+      done={() => {
+        showImport(false)
+        library(false)
+        set(0)
+        mode('导入牌谱')
+        search('')
+        more(15)
+      }}
+    />
+  )
+  if (inLibrary) {
+    const record = saved && {
+      ...p,
+      hands: [saved.hand],
+      notes: { [saved.hand.id]: saved.note },
+      starred: saved.starred ? [saved.hand.id] : [],
+    }
+    return (
+      <>
+        {dialog}
+        {notice && (
+          <p className="study-note" role="status">
+            {notice}
+          </p>
+        )}
+        <div hidden={!!saved}>
+          <ArchiveLibrary
+            batch={batch}
+            version={version}
+            back={() => library(false)}
+            importer={() => showImport(true)}
+            choose={(s) => {
+              choose(s)
+              notify('')
+              window.scrollTo(0, 0)
+            }}
+          />
+        </div>
+        {saved && record && (
+          <Replay
+            {...props}
+            h={saved.hand}
+            p={record}
+            back={() => {
+              choose(undefined)
+              refresh((v) => v + 1)
+            }}
+            patch={(fn) => {
+              const value = fn(record),
+                updated = {
+                  ...saved,
+                  hand: value.hands[0],
+                  note: value.notes[saved.hand.id] ?? '',
+                  starred: value.starred.includes(saved.hand.id),
+                }
+              choose(updated)
+              void writeHand(updated).catch(() => notify('牌谱库写入失败，请先导出这手牌。'))
+            }}
+          />
+        )}
+      </>
+    )
+  }
   if (manual)
     return (
       <ManualEntry
@@ -475,20 +556,11 @@ export function HistoryPage(
     <div className="stack">
       <div className="between rec-heading">
         <h2>牌局与错题</h2>
-        {importing && (
-          <ImportHands
-            {...props}
-            close={() => showImport(false)}
-            done={() => {
-              showImport(false)
-              set(0)
-              mode('导入牌谱')
-              search('')
-              more(15)
-            }}
-          />
-        )}
+        {dialog}
         <div className="study-filters">
+          <button className="btn" onClick={() => library(true)}>
+            历史牌谱库
+          </button>
           <button className="btn" onClick={() => showImport(true)}>
             <Upload size={16} />
             批量导入
@@ -695,6 +767,13 @@ export function ProfilePage({ p, go, replay }: PageProps & { replay: (id: string
           <Settings2 size={18} />
         </button>
       </div>
+      <button className="lab-link" onClick={() => go('lab')}>
+        <span>
+          <b>牌面诊断 · 十手专项</b>
+          <small>按翻牌纹理找弱点，在同一条线路上切换 IP 与 OOP</small>
+        </span>
+        <ChevronRight size={18} />
+      </button>
       <Diagnostics hands={p.hands.filter(filtered)} open={replay} />
       <div className="rec-metrics">
         {[
@@ -891,7 +970,8 @@ export function Preferences({ p, patch }: PageProps) {
       <div className="panel stack">
         <h2>训练备份</h2>
         <p className="muted">
-          数据只保存在当前浏览器。导出包含对局、学习进度和偏好的 JSON，在另一台设备上导入即可继续练习。
+          数据只保存在当前浏览器。导出包含对局、学习进度和偏好的
+          JSON，在另一台设备上导入即可继续练习。历史牌谱库请在极速复盘中另行按批次导出。
         </p>
         <button
           className="btn"

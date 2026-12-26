@@ -28,6 +28,8 @@ import './base.css'
 import './shell.css'
 import './records.css'
 import './map.css'
+import './lab/lab.css'
+import './preflop/style.css'
 import { Coin, Dialog } from './parts'
 import { appendHand, coins, streak, dateKey, readProfile, profileKey, type Patch } from './state'
 import type { Attempt, HandRecord } from './shared'
@@ -38,6 +40,7 @@ const ProfilePage = lazy(() => import('./Records').then((m) => ({ default: m.Pro
 const Tasks = lazy(() => import('./Records').then((m) => ({ default: m.Tasks })))
 const HistoryPage = lazy(() => import('./Records').then((m) => ({ default: m.HistoryPage })))
 const Preferences = lazy(() => import('./Records').then((m) => ({ default: m.Preferences })))
+const Lab = lazy(() => import('./lab'))
 const Focus = lazy(() => import('./Focus'))
 const TrainingMap = lazy(() => import('./TrainingMap'))
 const Learn = lazy(() => import('./learn'))
@@ -80,6 +83,8 @@ const sections = [
 ] as const
 const titles: Record<string, string> = {
   ...Object.fromEntries(sections.flatMap((g) => g.items.map(([r, t]) => [r, t]))),
+  lab: '牌面诊断',
+  assessment: '阶段能力评估',
   cloud: '云端求解',
   preflop: '翻前范围库',
   strategy: 'GTO 策略',
@@ -181,6 +186,8 @@ function App() {
   const active =
     (
       {
+        lab: 'focus',
+        assessment: 'map',
         cloud: 'solver',
         preflop: 'solver',
         strategy: 'solver',
@@ -261,11 +268,16 @@ function App() {
       case 'mtt':
       case 'cash':
         return <Learn mode={page} go={go} onAnswer={onAnswer} />
+      case 'lab':
+        return <Lab {...props} onAnswer={onAnswer} />
       case 'focus':
         return <Focus {...props} onAnswer={onAnswer} />
+      case 'assessment':
       case 'map':
         return (
           <TrainingMap
+            key={page}
+            startExam={page === 'assessment'}
             {...props}
             onAnswer={onAnswer}
             repeat={(s) => {

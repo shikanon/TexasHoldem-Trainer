@@ -1,0 +1,68 @@
+.archive-inputs {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+.archive-inputs label,
+.archive-item span:not(.pl-cards, .pl-card) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.archive-inputs label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.archive-inputs input,
+.archive-inputs select {
+  font-size: 14px;
+  color: var(--text);
+  width: 100%;
+}
+.archive-wide {
+  grid-column: span 2;
+}
+.archive-table {
+  max-height: 340px;
+  overflow: auto;
+}
+.archive-table > div {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 1fr 1fr 1fr;
+  text-align: right;
+  padding: 9px 1px;
+  border-bottom: 1px solid var(--line);
+}
+.archive-table > div > *:first-child {
+  text-align: left;
+  color: var(--accent);
+}
+.archive-item {
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.archive-item small {
+  color: var(--muted);
+}
+.archive-item strong {
+  color: var(--accent);
+}
+@media (max-width: 560px) {
+  .archive-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .archive-table,
+  .archive-inputs select,
+  .archive-inputs input {
+    font-size: 12px;
+  }
+  .archive-item {
+    font-size: 12px;
+    gap: 6px;
+  }
+}

@@ -1,3 +1,4 @@
+import { normalize, boundary } from './formats'
 import { handSchema } from './schema'
 import { positions, streets, boardSize } from '../play/engine'
 import type { HandRecord } from '../shared'
@@ -6,6 +7,11 @@ const numeric = (s: string) => Number(s.replace(/[$€£,]/g, ''))
 const round = (n: number) => +n.toFixed(6)
 const eps = 1e-6
 // PokerStars writes US Eastern Time independently of the importing computer.
+const eastern = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  hourCycle: 'h23',
+  hour: 'numeric',
+})
 function readDate(header: string) {
   const stamp =
     header.match(/(\d{4})\/(\d\d)\/(\d\d) (\d{1,2}):(\d\d):(\d\d)\s+(ET)\b/) ??
@@ -15,11 +21,7 @@ function readDate(header: string) {
   const offsets: Record<string, number> = { EST: 5, EDT: 4, UTC: 0, GMT: 0, CET: -1, CEST: -2 }
   if (stamp[7] !== 'ET') return utc + offsets[stamp[7]] * 3600000
   const trial = utc + 5 * 3600000
-  const hour = +new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York',
-    hourCycle: 'h23',
-    hour: 'numeric',
-  }).format(trial)
+  const hour = +eastern.format(trial)
   return trial - (hour === +stamp[4] ? 0 : 3600000)
 }
 const fail = (reason: string): never => {
@@ -37,11 +39,12 @@ type Seat = {
   won: number
   folded: boolean
 }
-function stars(text: string): HandRecord {
+function stars(raw: string): HandRecord {
+  const { text, id: external, room, prefix } = normalize(raw)
   const [body, summary = ''] = text.replace(/\r/g, '').split('*** SUMMARY ***')
   const lines = body.split('\n').map((x) => x.trim())
   const header = lines[0]
-  const id = header.match(idPattern)?.[1]
+  const id = external || header.match(idPattern)?.[1]
   if (!id || !/Hold'em No Limit/i.test(header) || /Short Deck|6\+|FIRST FLOP|SECOND BOARD/i.test(body))
     throw Error('仅支持标准无限注德州扑克单牌面')
   const mtt = /Tournament #/.test(header)
@@ -200,6 +203,12 @@ function stars(text: string): HandRecord {
   }
   const info = summary.match(/Total pot ([$€£\d.,]+)/)
   const rake = numeric(summary.match(/Rake ([$€£\d.,]+)/)?.[1] ?? '0')
+  const extraFees =
+    prefix === 'gg'
+      ? Array.from(summary.matchAll(/(?:Jackpot|Bingo|Fortune|Tax|Drop) ([$€£\d.,]+)/gi), (m) =>
+          numeric(m[1]),
+        ).reduce((a, b) => a + b, 0)
+      : 0
   const paid = seats.reduce((n, s) => n + s.won, 0)
   if (
     !actions.length ||
@@ -211,7 +220,7 @@ function stars(text: string): HandRecord {
     throw Error('底池与逐笔投入不一致')
   if (!actions.some((a) => a.action.startsWith('大盲')) || !actions.some((a) => a.action.startsWith('小盲')))
     reason = '缺少盲注记录'
-  if (!info || Math.abs(paid + rake - pot) > eps) reason = '缺少完整结算或抽水明细'
+  if (!info || Math.abs(paid + rake + extraFees - pot) > eps) reason = '缺少完整结算或抽水明细'
   if (!hero) reason = '缺少我的手牌'
   const revealed = [...shown].filter(([p]) => p !== hero?.pos).flatMap(([, c]) => c)
   const all = [...hole, ...board, ...revealed]
@@ -223,7 +232,7 @@ function stars(text: string): HandRecord {
   const summaryBoard = summary.match(/^Board \[(.+)\]/m)?.[1]
   if (summaryBoard && cards(summaryBoard).join() !== board.join()) throw Error('公共牌与结算记录不符')
   return {
-    id: 'ps-' + id,
+    id: prefix + '-' + id,
     mode: '导入牌谱',
     imported: mtt ? 'mtt' : 'cash',
     date: Number.isFinite(date) ? date : Date.now(),
@@ -239,12 +248,21 @@ function stars(text: string): HandRecord {
     replayOnly: reason || undefined,
     stacks: Object.fromEntries(seats.map((s) => [s.pos, bb(s.chips)])),
     actions,
-    summary: 'PokerStars ' + (mtt ? '锦标赛' : '常规桌') + ' #' + id + ' · 抽水 ' + bb(rake) + ' BB',
+    summary:
+      room +
+      ' ' +
+      (mtt ? '锦标赛' : '常规桌') +
+      ' #' +
+      id +
+      ' · 抽水 ' +
+      bb(rake) +
+      ' BB' +
+      (extraFees ? ' · 其他扣费 ' + bb(extraFees) + ' BB' : ''),
     showdown: [...shown].map(([position, cards]) => ({ position, cards, result: '亮牌' })),
   }
 }
 
-export function parseBatch(files: string[], existing: HandRecord[]) {
+export function parseBatch(files: string[], existing: Pick<HandRecord, 'id'>[]) {
   const ids = new Set(existing.map((h) => h.id))
   const hands: HandRecord[] = [],
     errors: string[] = [],
@@ -316,7 +334,7 @@ export function parseBatch(files: string[], existing: HandRecord[]) {
       } catch {
         errors.push('JSON 格式有误')
       }
-    } else for (const item of text.split(/\n(?=PokerStars (?:Zoom )?Hand #)/)) read(item.trim())
+    } else for (const item of text.split(boundary)) read(item.trim())
   }
   return { hands, errors, duplicates, notes }
 }

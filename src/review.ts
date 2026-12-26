@@ -40,6 +40,7 @@ export function reviewRoute(a: Answer) {
     case 'lesson':
       return 'learn'
     case 'strategy':
+      if (a.topic.startsWith('牌面专项')) return 'lab'
       if (a.topic.startsWith('翻前范围')) return 'preflop'
       return a.topic.includes('翻前推弃')
         ? 'pushfold'

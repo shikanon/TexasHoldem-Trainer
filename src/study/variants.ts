@@ -116,6 +116,7 @@ export async function generate(
     const correct = r.diff > 0 ? '跟注' : '弃牌'
     return build((selected) => ({
       source: 'river',
+      spot: { board: s.board, pot: s.pot, gap: 0 },
       variant,
       topic: original.topic,
       selected,
@@ -160,7 +161,7 @@ export async function generate(
   }
   if (variant.kind === 'chart') {
     const v = variant,
-      chart = await loadChart(v.seats, v.depth, signal),
+      chart = await loadChart(v.seats, v.depth, signal, v.rake),
       nodes = line(chart, v.first, v.second)
     const k = nearby(chart.classes[v.k], chart.classes, (j) => entry(nodes, v.street, j) > 0.05)
     return build((c) => quiz(chart, nodes, v.street, k, c))
@@ -186,6 +187,7 @@ export async function generate(
   return build((c) => {
     const a = grade(node, v.path, hand, 0, settings)
     const answer = c ? grade(node, v.path, hand, a.options!.indexOf(c), settings) : a
+    answer.spot = { board: node.board, seat: v.player, pot: settings.pot, gap: exploitability }
     answer.explanation += ' 本次可剥削度为底池的 ' + exploitability.toFixed(3) + '%。'
     return answer
   })

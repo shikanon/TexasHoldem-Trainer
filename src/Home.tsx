@@ -172,6 +172,13 @@ export default function Home(props: PageProps) {
           <ChevronRight size={16} />
         </button>
       </div>
+      <button className="lab-link" onClick={() => go('lab')}>
+        <span>
+          <b>牌面诊断 · 十手专项</b>
+          <small>按翻牌纹理找弱点，在同一条线路上切换 IP 与 OOP</small>
+        </span>
+        <ChevronRight size={18} />
+      </button>
       <div className="home-panels">
         <div className="panel home-assess">
           <div className="home-heading between">

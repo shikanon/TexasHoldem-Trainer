@@ -23,6 +23,16 @@ export interface HandRecord {
   showdown?: { position: string; cards: string[]; result: string }[]
 }
 export interface Attempt {
+  spot?: {
+    board: string[]
+    seat?: 'oop' | 'ip'
+    pot: number
+    gap: number
+    series?: number
+    tag?: string
+    line?: number
+  }
+  assessment?: number
   variant?: import('./study/variantSchema').Variant
   transferFrom?: number
   loss?: number

@@ -18,3 +18,34 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.pf-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pf-trail > div {
+  display: grid;
+  gap: 5px;
+  flex: auto;
+  padding: 12px;
+  background: #1c2733;
+  border-left: 2px solid #5aa8fa;
+  border-radius: 6px;
+}
+.pf-trail > div:last-child {
+  background: #163731;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pf-trail small {
+  color: var(--muted);
+}
+.pf-choices label:last-child {
+  flex: 1.65;
+  min-width: min(100%, 195px);
+}
+@media (max-width: 480px) {
+  .pf-choices label:last-child {
+    grid-column: 1/-1;
+  }
+}

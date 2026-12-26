@@ -1,3 +1,4 @@
+import { Practice } from '../lab/Practice'
 import Duel from './Duel'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { ArrowRight, ChevronRight, Dices, GraduationCap, Undo2 } from 'lucide-react'
@@ -209,7 +210,7 @@ function Drill({
 }
 
 function Decisions({
-  result: { node },
+  result: { node, exploitability },
   settings,
   path,
   busy,
@@ -226,6 +227,7 @@ function Decisions({
   const [selected, pick] = useState('')
   const [mode, show] = useState(0)
   const [drill, practice] = useState(false)
+  const [swap, openSwap] = useState(false)
   if (!range.weight) {
     return <p className="muted">当前路径没有正权重组合，请返回之前的节点。</p>
   }
@@ -251,6 +253,11 @@ function Decisions({
             <span>{pct(g.weight / all.weight)}</span>
           </button>
         ))}
+        {settings && (
+          <button disabled={busy} onClick={() => openSwap(true)}>
+            换位练习
+          </button>
+        )}
         {settings && <SaveSet busy={busy} node={node} settings={settings} path={path} filter={filter} />}
       </div>
       {group && (
@@ -406,13 +413,32 @@ function Decisions({
           </p>
         </div>
       </div>
+      {swap && settings && (
+        <Dialog title="换位练习" close={() => openSwap(false)}>
+          <Practice
+            path={path.length ? path : [node.actions.findIndex((a) => a.kind === 'check')]}
+            settings={settings}
+            onAnswer={onAnswer}
+          />
+        </Dialog>
+      )}
       {(drill || batch) && (
         <Drill
           node={{ ...node, hands: range.hands }}
           label={group?.label ?? ''}
           settings={settings}
           path={path}
-          onAnswer={onAnswer}
+          onAnswer={(a) =>
+            onAnswer({
+              ...a,
+              spot: {
+                board: node.board,
+                seat: node.player === 'oop' ? 'oop' : 'ip',
+                pot: settings?.pot ?? node.pot,
+                gap: exploitability,
+              },
+            })
+          }
           close={() => {
             practice(false)
             finishBatch?.()

@@ -10,6 +10,18 @@ import { card, seat, handSchema } from './history/schema'
 const num = z.number().finite()
 const text = z.string().max(5000)
 const attempt = z.object({
+  spot: z
+    .object({
+      board: z.array(card).min(3).max(5),
+      seat: z.enum(['oop', 'ip']).optional(),
+      pot: num.positive(),
+      gap: num.nonnegative(),
+      series: num.optional(),
+      tag: text.optional(),
+      line: z.int().min(0).max(2).optional(),
+    })
+    .optional(),
+  assessment: num.optional(),
   variant: variantSchema.optional(),
   transferFrom: num.optional(),
   date: num,
