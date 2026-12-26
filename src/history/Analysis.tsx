@@ -172,9 +172,10 @@ function Evaluate({
       {ref && (
         <div className="study-detail stack">
           <p className="study-note">
-            可参考 {ref.players} 人桌 {ref.first} 对 {ref.second} 的{ref.three ? ' 3-Bet' : '单加注'}
+            可参考 {ref.players} 人桌 {ref.first} 对 {ref.second} 的
+            {ref.four ? ' 4-Bet' : ref.three ? ' 3-Bet' : '单加注'}
             底池。最近模型为 {ref.depth} BB，开池 {ref.depth <= 40 ? '2' : '2.5'} BB，3-Bet 为开池的 3
-            倍，抽水 5% 封顶 3 BB。与实战的深度和尺寸可能不同。
+            倍，抽水 5% 封顶 3 BB。{ref.duel && '仅两人主动入池。'}与实战的深度和尺寸可能不同。
           </p>
           <button
             className="btn"

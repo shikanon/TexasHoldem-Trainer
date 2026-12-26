@@ -48,10 +48,11 @@ function precache(): Plugin {
           if (/\.(svg|png|webp|ico|webmanifest)$/i.test(name))
             files.set(name, readFileSync(join(publicDir, name)))
         }
-        for (const name of readdirSync(join(publicDir, 'preflop'))) {
-          if (name.endsWith('.json'))
-            files.set('preflop/' + name, readFileSync(join(publicDir, 'preflop', name)))
-        }
+        for (const folder of ['preflop', 'duels'])
+          for (const name of readdirSync(join(publicDir, folder))) {
+            if (name.endsWith('.json'))
+              files.set(folder + '/' + name, readFileSync(join(publicDir, folder, name)))
+          }
         const names = [...files.keys()].sort()
         const hash = createHash('sha256')
         for (const name of names) hash.update(name).update(files.get(name)!)

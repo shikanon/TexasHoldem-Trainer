@@ -20,7 +20,7 @@ export async function startOneUseServer() {
   const server = createServer(async (req, res) => {
     const file = req.url === '/' ? 'index.html' : (req.url?.slice(1) ?? '')
     const type = types[extname(file)]
-    if (!type || !/^(?:(?:assets|preflop)\/)?[\w.-]+$/.test(file)) {
+    if (!type || !/^(?:(?:assets|preflop|duels)\/)?[\w.-]+$/.test(file)) {
       res.writeHead(404).end()
       return
     }

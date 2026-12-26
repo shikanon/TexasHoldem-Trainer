@@ -1,3 +1,5 @@
+import { mastery } from './lab/mastery'
+import Assessment from './lab/Assessment'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -18,7 +20,11 @@ import { drills, type Drill } from './drills'
 import { shuffle } from './poker'
 import { streets, type Seed } from './play/engine'
 
-type Props = PageProps & { onAnswer: (attempt: Attempt) => void; repeat: (s: Seed) => void }
+type Props = PageProps & {
+  startExam?: boolean
+  onAnswer: (attempt: Attempt) => void
+  repeat: (s: Seed) => void
+}
 const styles = ['#42e7b0', '#70afff', '#c09aff', '#ffca72']
 const symbols = ['♠', '♥', '♣', '♦']
 function startIndex(done: string[]) {
@@ -30,6 +36,8 @@ function startIndex(done: string[]) {
 export default function TrainingMap(props: Props) {
   const { p, go } = props
   const [index, set] = useState<number>()
+  const [exam, show] = useState(!!props.startExam)
+  const { byTopic, completed } = mastery(p)
   const next = startIndex(p.completed)
   const recent = p.answers.filter((a) => a.source === 'map' && !a.review)
   const score = recent.filter((a) => a.ok).length
@@ -37,10 +45,32 @@ export default function TrainingMap(props: Props) {
     set(n)
     window.scrollTo(0, 0)
   }
+  if (exam)
+    return (
+      <Assessment
+        {...props}
+        close={() => (props.startExam ? go('map') : show(false))}
+        practice={(i) => {
+          show(false)
+          open(i)
+        }}
+      />
+    )
   if (index !== undefined) return <Run key={index} node={drills[index]} {...props} open={open} />
   return (
     <div className="rec-layout">
       <div className="stack map-list">
+        <button className="lab-link" onClick={() => show(true)}>
+          <span>
+            <b>阶段能力评估</b>
+            <small>
+              {completed.length ? '最近 ' + completed[0].n + ' / 12 · ' : '12 道变式题 · '}
+              {byTopic.filter((t) => t.level === 4).length} 个稳定 · {byTopic.filter((t) => t.due).length}{' '}
+              个待验证
+            </small>
+          </span>
+          <ChevronRight size={18} />
+        </button>
         {streets.map((stage, s) => (
           <section className="panel stack" key={s} style={{ '--hue': styles[s] } as React.CSSProperties}>
             <div className="between">
@@ -66,6 +96,7 @@ export default function TrainingMap(props: Props) {
                   <span>
                     {d.title}
                     <small>
+                      {byTopic[i].label} ·{' '}
                       {answers.length
                         ? '累计答对 ' + answers.filter((a) => a.ok).length + ' / ' + answers.length + ' 次'
                         : '3 个决策'}
@@ -100,6 +131,13 @@ export default function TrainingMap(props: Props) {
             <ArrowRight size={17} />
           </button>
         </div>
+        <button className="lab-link" onClick={() => go('lab')}>
+          <span>
+            <b>IP / OOP 换位训练</b>
+            <small>在十种新翻牌上验证判断</small>
+          </span>
+          <ChevronRight size={18} />
+        </button>
         <button className="panel between river-link" onClick={() => go('river')}>
           <div>
             <h2>决胜河牌</h2>

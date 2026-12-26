@@ -7,11 +7,12 @@ export const variantSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('river'), mtt: z.boolean() }),
   z.object({
     kind: z.literal('chart'),
-    seats: z.int().min(2).max(6),
+    seats: z.int().min(2).max(9),
+    rake: z.union([z.literal(0), z.literal(5), z.literal(10)]).optional(),
     depth: z.int().min(1).max(200),
     first: z.string().max(5),
     second: z.string().max(5),
-    street: z.int().min(0).max(2),
+    street: z.int().min(0).max(4),
     k: index,
   }),
   z.object({

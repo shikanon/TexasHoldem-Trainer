@@ -8,6 +8,8 @@ import type { Attempt } from '../shared'
 import type { OpenSolver } from '../solver/types'
 import {
   depths,
+  raised,
+  rakeLabel,
   loadChart,
   order,
   colors,
@@ -32,14 +34,24 @@ export default function Preflop(props: Props) {
     [error, warn] = useState(false)
   const [first, open] = useState('BTN'),
     [second, defend] = useState('BB'),
-    [three, toggle] = useState(false)
+    [end, toggle] = useState(1),
+    [rate, setRate] = useState('原始多人树 · 5% / 3 BB')
+  const profiles = [
+    '原始多人树 · 5% / 3 BB',
+    '双人入池 · 5% / 3 BB',
+    '双人入池 · 10% / 2 BB',
+    '双人入池 · 无抽水',
+  ]
+  const classic = count <= 6 && depth !== 150 && end < 3
+  const chosen = !classic && rate === profiles[0] ? profiles[1] : rate
+  const rake = [undefined, 5, 10, 0][profiles.indexOf(chosen)]
   const positions = order(count),
     vs = positions.slice(positions.indexOf(first) + 1)
   useEffect(() => {
     const ctrl = new AbortController()
     show(undefined)
     warn(false)
-    loadChart(count, depth, ctrl.signal)
+    loadChart(count, depth, ctrl.signal, rake)
       .then((v) => {
         if (!ctrl.signal.aborted) show(v)
       })
@@ -47,7 +59,7 @@ export default function Preflop(props: Props) {
         if (!ctrl.signal.aborted) warn(true)
       })
     return () => ctrl.abort()
-  }, [count, depth])
+  }, [count, depth, rake])
   return (
     <div className="stack">
       <section className="panel stack">
@@ -60,14 +72,22 @@ export default function Preflop(props: Props) {
             [
               '人数',
               String(count),
-              [2, 3, 4, 5, 6].map(String),
+              [2, 3, 4, 5, 6, 7, 8, 9].map(String),
               (v: string) => {
                 seats(+v)
                 open('BTN')
                 defend('BB')
               },
             ],
-            ['有效筹码', String(depth), depths.map(String), (v: string) => setDepth(+v)],
+            [
+              '有效筹码',
+              String(depth),
+              depths.map(String),
+              (v: string) => {
+                setDepth(+v)
+                if (+v <= 40 && end === 4) toggle(3)
+              },
+            ],
             [
               '开池位',
               first,
@@ -78,6 +98,7 @@ export default function Preflop(props: Props) {
               },
             ],
             ['防守位', second, vs, defend],
+            ['模型与抽水', chosen, classic ? profiles : profiles.slice(1), setRate],
           ].map((row) => {
             const [name, value, options, change] = row as [string, string, string[], (s: string) => void]
             return (
@@ -96,23 +117,52 @@ export default function Preflop(props: Props) {
           })}
         </div>
         <div className="study-filters">
-          <button className="btn" aria-pressed={!three} onClick={() => toggle(false)}>
-            开池 → 平跟
-          </button>
-          <button className="btn" aria-pressed={three} onClick={() => toggle(true)}>
-            开池 → 3-Bet → 跟注
+          {['开池 → 平跟', '开池 → 3-Bet → 跟注', '面对 4-Bet', '面对 5-Bet']
+            .slice(0, depth <= 40 ? 3 : 4)
+            .map((x, i) => (
+              <button
+                className="btn"
+                key={x}
+                aria-pressed={end === i + 1}
+                onClick={() => {
+                  if (i >= 2 && rate === profiles[0]) setRate(profiles[1])
+                  toggle(i + 1)
+                }}
+              >
+                {x}
+              </button>
+            ))}
+          <button
+            className="btn"
+            onClick={() => {
+              seats(8)
+              setDepth(150)
+              open('BTN')
+              defend('BB')
+              setRate(profiles[2])
+              toggle(1)
+            }}
+          >
+            线下 8 人 · 150 BB
           </button>
         </div>
         <p className="study-note">
-          常规桌 · 盲注 0.5 / 1 · 无前注 · 见翻牌抽 5%，封顶 3 BB · 默认路径中其他人弃牌。
+          常规桌 · 盲注 0.5 / 1 · 无前注 · 见翻牌才抽水。
+          {rake === undefined
+            ? '原始模型允许多人跟注，最多 4-Bet。'
+            : '双人入池模型由全桌依次行动，第二人主动入池后其余人弃牌。5-Bet 仅全下。'}
+          {!classic && ' 当前配置仅提供双人入池模型。'}
         </p>
       </section>
-      {chart && chart.config.positions.length === count && chart.config.stack === depth ? (
+      {chart &&
+      chart.config.positions.length === count &&
+      chart.config.stack === depth &&
+      (chart.duel ? chart.config.rake_pct : undefined) === rake ? (
         <Study
-          key={[count, depth, first, second, three].join()}
+          key={[count, depth, first, second, end, rake].join()}
           chart={chart}
           nodes={line(chart, first, second)}
-          three={three}
+          end={end}
           {...props}
         />
       ) : (
@@ -125,20 +175,34 @@ export default function Preflop(props: Props) {
 function Study({
   chart,
   nodes,
-  three,
+  end,
   openSolver,
   onAnswer,
-}: Props & { chart: Chart; nodes: ChartNode[]; three: boolean }) {
+}: Props & { chart: Chart; nodes: ChartNode[]; end: number }) {
   const [code, select] = useState('AKs'),
     [test, practice] = useState(-1)
-  const flop = toFlop(chart, nodes, three)
+  const flop = toFlop(chart, nodes, end)
   const [texts, set] = useState(flop.texts),
     [board, deal] = useState(['As', '7d', '2c'])
   const data = texts.map((t) => parse(t, board))
   return (
     <>
+      <div className="pf-trail">
+        {nodes.slice(0, end + 1).map((n, i) => (
+          <div key={i}>
+            <small>
+              {n.pos} · {names[i]}
+            </small>
+            <strong>{label(i === end ? n.actions.find((a) => a.kind === 'call')! : raised(n))} BB</strong>
+          </div>
+        ))}
+        <div>
+          <small>其余位置弃牌</small>
+          <strong>{flop.pot} BB 入池</strong>
+        </div>
+      </div>
       <div className="study-two">
-        {(three ? [1, 2] : [0, 1]).map((i) => {
+        {[end - 1, end].map((i) => {
           const n = nodes[i]
           const k = chart.classes.indexOf(code)
           const total = chart.classes.reduce((s, c, j) => s + weight(c) * entry(nodes, i, j), 0)
@@ -189,7 +253,7 @@ function Study({
                 }}
               />
               <div>
-                <b>{code}</b> ·{entry(nodes, i, k) ? describe(k) : '未进入开池范围'}
+                <b>{code}</b> ·{entry(nodes, i, k) ? describe(k) : '未沿此路径到达'}
               </div>
               {n.rare && <small className="muted">此路径到达概率较低，请谨慎解读。</small>}
             </section>
@@ -236,7 +300,22 @@ function Study({
                   pot: flop.pot,
                   stack: flop.stack,
                   source: '翻前范围库',
-                  note: '已带入 ' + flop.sides.join(' 对 ') + ' 的条件范围。宽范围求解请先估算内存。',
+                  note:
+                    '已带入 ' +
+                    flop.sides.join(' 对 ') +
+                    ' · ' +
+                    rakeLabel(chart) +
+                    ' · ' +
+                    nodes
+                      .slice(0, end + 1)
+                      .map(
+                        (n, i) =>
+                          n.pos +
+                          ' ' +
+                          label(i === end ? n.actions.find((a) => a.kind === 'call')! : raised(n)),
+                      )
+                      .join(' → ') +
+                    '。翻后无抽水，请先估算内存。',
                 })
               }
             >
@@ -258,7 +337,8 @@ function Study({
             GTOpen
           </a>{' '}
           本地计算，169 类起手牌，{chart.iterations} 轮迭代，频率取到 0.1%。无跛入，开池{' '}
-          {chart.config.open_raises[0]} BB，再加注 3 倍，达到筹码 40% 转为全下，最多 4-Bet。采用 balanced
+          {chart.config.open_raises[0]} BB，再加注 3 倍，达到筹码 40% 转为全下，
+          {chart.duel ? '5-Bet 仅全下，第二名玩家自愿入池后其余位置强制弃牌。' : '最多 4-Bet。'}采用 balanced
           翻后价值近似，当前模型各座位最佳响应差值合计 {chart.gaps.reduce((a, b) => a + b, 0).toFixed(5)} BB /
           手。该数值只度量简化模型的残差。实战其他尺度和抽水下策略会变化。
         </p>
@@ -311,7 +391,7 @@ function Test({
           <button
             className="btn primary"
             onClick={() => {
-              const rest = choices.filter((i) => i !== k)
+              const rest = choices.length > 1 ? choices.filter((i) => i !== k) : choices
               pick(rest[Math.floor(Math.random() * rest.length)])
               mark('')
             }}

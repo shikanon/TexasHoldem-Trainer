@@ -61,6 +61,7 @@ export default function River({ p, go, onAnswer }: PageProps & { onAnswer: (atte
     select(action)
     onAnswer({
       source: 'river',
+      spot: { board: s.board, pot: s.pot, gap: 0 },
       variant: { kind: 'river', mtt },
       options: ['弃牌', '跟注'],
       topic: topics[tab],

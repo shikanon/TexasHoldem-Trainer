@@ -1,0 +1,27 @@
+Poker Hand #RC90000000000000001: Hold'em No Limit ($0.50/$1) - 2026/07/16 10:15:00
+Table 'Practice' 6-max Seat #4 is the button
+Seat 1: Other ($100 in chips)
+Seat 4: Hero ($100 in chips)
+Hero: posts small blind $0.50
+Other: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Other
+Dealt to Hero [9c 9s]
+Hero: raises $2 to $3
+Other: calls $2
+*** FLOP *** [9h 5s Ah]
+Other: checks
+Hero: checks
+*** TURN *** [9h 5s Ah] [2s]
+Other: checks
+Hero: checks
+*** RIVER *** [9h 5s Ah 2s] [Tc]
+Other: checks
+Hero: checks
+*** SHOWDOWN ***
+Hero: shows [9c 9s]
+Other: shows [Kh Kd]
+Hero collected $5.60 from pot
+*** SUMMARY ***
+Total pot $6 | Rake $0.30 | Jackpot $0.10 | Bingo $0
+Board [9h 5s Ah 2s Tc]

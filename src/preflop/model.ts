@@ -4,38 +4,68 @@ import type { Attempt } from '../shared'
 export type ChartAction = { kind: 'fold' | 'call' | 'raise' | 'jam'; to: number; mix: number[] }
 export type ChartNode = { pos: string; vs: string[]; actions: ChartAction[]; rare: boolean }
 export type Chart = {
+  duel?: boolean
   classes: string[]
   nodes: ChartNode[]
-  config: { stack: number; positions: string[]; posts: number[]; open_raises: number[] }
+  config: {
+    rake_pct: 0 | 5 | 10
+    rake_cap: number
+    stack: number
+    positions: string[]
+    posts: number[]
+    open_raises: number[]
+  }
   iterations: number
   gaps: number[]
 }
-export const depths = [20, 40, 100, 200]
-export const names = ['开池', '面对开池', '面对 3-Bet']
+export const depths = [20, 40, 100, 150, 200]
+export const names = ['开池', '面对开池', '面对 3-Bet', '面对 4-Bet', '面对 5-Bet']
 export const colors = { fold: '#354253', call: '#148365', raise: '#c45458', jam: '#91365e' }
 export const label = (a: ChartAction) =>
   ({ fold: '弃牌', call: '跟至 ' + a.to, raise: '加至 ' + a.to, jam: '全下 ' + a.to })[a.kind]
 export const weight = (c: string) => (c.length === 2 ? 6 : c.endsWith('s') ? 4 : 12)
 export const order = (n: number) => (n === 2 ? ['BTN', 'BB'] : [...positions(n).slice(2), 'SB', 'BB'])
-export async function loadChart(seats: number, depth: number, signal: AbortSignal): Promise<Chart> {
-  const response = await fetch('./preflop/' + seats + '-' + depth + '.json', { signal })
+export async function loadChart(
+  seats: number,
+  depth: number,
+  signal: AbortSignal,
+  rake?: number,
+): Promise<Chart> {
+  const response = await fetch(
+    rake === undefined
+      ? './preflop/' + seats + '-' + depth + '.json'
+      : './duels/' + seats + '-' + depth + '-' + rake + '.json',
+    { signal },
+  )
   if (!response.ok) throw Error('范围文件未加载')
   return response.json()
 }
 export function line(chart: Chart, first: string, second: string) {
   const node = (p: string, ...vs: string[]) =>
     chart.nodes.find((n) => n.pos === p && n.vs.join() === vs.join())!
-  return [node(first), node(second, first), node(first, first, second)]
+  return [
+    node(first),
+    node(second, first),
+    node(first, first, second),
+    node(second, first, second, first),
+    node(first, first, second, first, second),
+  ].filter(Boolean)
 }
 export function raised(n: ChartNode) {
   return n.actions.find((a) => a.kind === 'raise' || a.kind === 'jam')!
 }
 export function entry(nodes: ChartNode[], i: number, k: number) {
-  return i === 2 ? raised(nodes[0]).mix[k] / 1000 : 1
+  let f = 1
+  for (let j = i - 2; j >= 0; j -= 2) f *= raised(nodes[j]).mix[k] / 1000
+  return f
 }
-export function toFlop(chart: Chart, nodes: ChartNode[], three: boolean) {
-  const [open, response, reraised] = nodes
-  const call = (three ? reraised : response).actions.find((a) => a.kind === 'call')!
+export function rakeLabel(c: Chart) {
+  return c.config.rake_pct ? c.config.rake_pct + '% 抽水封顶 ' + c.config.rake_cap + ' BB' : '无抽水'
+}
+export function toFlop(chart: Chart, nodes: ChartNode[], end: boolean | number) {
+  const i = typeof end === 'number' ? end : end ? 2 : 1
+  const [open, response] = nodes
+  const call = nodes[i].actions.find((a) => a.kind === 'call')!
   const size = call.to
   const { posts, positions: pos, stack } = chart.config
   const pot = 2 * size + posts.reduce((a, v, i) => a + ([open.pos, response.pos].includes(pos[i]) ? 0 : v), 0)
@@ -48,10 +78,8 @@ export function toFlop(chart: Chart, nodes: ChartNode[], three: boolean) {
   const texts = sides.map((p) =>
     chart.classes
       .flatMap((code, k) => {
-        const freq =
-          p === open.pos
-            ? (raised(open).mix[k] / 1000) * (three ? call.mix[k] / 1000 : 1)
-            : (three ? raised(response) : call).mix[k] / 1000
+        const last = p === nodes[i].pos ? i : i - 1
+        const freq = (entry(nodes, last, k) * (last === i ? call : raised(nodes[last])).mix[k]) / 1000
         return freq ? [code + (freq === 1 ? '' : ':' + Number(freq.toFixed(6)))] : []
       })
       .join(', '),
@@ -71,9 +99,15 @@ export function quiz(chart: Chart, nodes: ChartNode[], street: number, k: number
       positions.length +
       ' 人桌 ' +
       stack +
-      ' BB · 5% 抽水封顶 3 BB，' +
+      ' BB · ' +
+      rakeLabel(chart) +
+      (chart.duel ? ' · 双人入池' : '') +
+      '，' +
       (street ? nodes[0].pos + ' 开至 ' + raised(nodes[0]).to + ' BB，' : '前位弃牌，') +
-      (street === 2 ? nodes[1].pos + ' 3-Bet 至 ' + raised(nodes[1]).to + ' BB，' : '') +
+      nodes
+        .slice(1, street)
+        .map((n, i) => n.pos + ' ' + (i + 3) + '-Bet 至 ' + raised(n).to + ' BB，')
+        .join('') +
       n.pos +
       ' 持 ' +
       chart.classes[k] +
@@ -90,6 +124,7 @@ export function quiz(chart: Chart, nodes: ChartNode[], street: number, k: number
       kind: 'chart',
       seats: positions.length,
       depth: stack,
+      rake: chart.duel ? chart.config.rake_pct : undefined,
       first: nodes[0].pos,
       second: nodes[1].pos,
       street,
