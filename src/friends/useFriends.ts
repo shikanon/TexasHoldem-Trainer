@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AccountAction, Action, HistoryPage, Lobby, Table } from './model'
+import type { AccountAction, Action, HistoryPage, Lobby, Recovery, Table } from './model'
 
 const authEvent = 'pl.friends.authChanged'
 function retireGuest(key: string) {
@@ -21,6 +21,7 @@ function routeCode() {
   return location.hash.match(/^#\/friends\/(\d{6})$/)?.[1] ?? ''
 }
 export function useFriends(defaultName: string) {
+  const [recovery, setRecovery] = useState<Recovery>()
   const [revision, refresh] = useState(0)
   const [nick, setNick] = useState(() => localStorage.getItem('pl.friends.nick') || defaultName.slice(0, 12))
   // The server compares this hint with the cookie before accepting an action.
@@ -42,6 +43,7 @@ export function useFriends(defaultName: string) {
     viewer.current = undefined
     profileLoaded.current = false
     setRoom(undefined)
+    setRecovery(undefined)
     setLobby({ rooms: [], clubs: [] })
     setInvite('')
     setNick(localStorage.getItem('pl.friends.nick') || defaultName.slice(0, 12))
@@ -92,7 +94,13 @@ export function useFriends(defaultName: string) {
           reset()
           if (action.op === 'register' || action.op === 'login')
             viewer.current = action.username.trim().toLowerCase()
-          localStorage.setItem(authEvent, String(Date.now()))
+          if (data.recoveryCode)
+            setRecovery({
+              username: data.username,
+              code: data.recoveryCode,
+              login: action.op === 'changePassword' || action.op === 'resetPassword',
+            })
+          if (action.op !== 'renewRecovery') localStorage.setItem(authEvent, String(Date.now()))
           return data as { ok: true }
         }
         const host = response.headers.get('X-Friends-Host')
@@ -143,6 +151,7 @@ export function useFriends(defaultName: string) {
     }
   }, [reset])
   useEffect(() => {
+    if (recovery) return
     let stopped = false
     let timer: number
     async function poll() {
@@ -162,7 +171,7 @@ export function useFriends(defaultName: string) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [room?.code, code, request, revision])
+  }, [room?.code, code, request, revision, recovery])
   useEffect(() => {
     if (!error) return
     const timeout = setTimeout(() => fail(''), 4500)
@@ -171,6 +180,8 @@ export function useFriends(defaultName: string) {
   const alert = offline ? '无法连接好友桌服务，正在重试。请确认已启动 PokerLab 服务。' : error
   return {
     revision,
+    recovery,
+    dismissRecovery: () => setRecovery(undefined),
     room,
     lobby,
     invite,

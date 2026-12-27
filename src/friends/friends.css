@@ -277,6 +277,64 @@
   justify-content: center;
   min-height: 28px;
 }
+.fr-auth-link.accent {
+  color: var(--accent);
+}
+.pl-dialog:has(.fr-password-form) {
+  max-height: calc(100dvh - 24px);
+}
+@media (max-height: 720px) {
+  .pl-dialog:has(.fr-password-form) > .stack {
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .fr-auth.fr-password-form {
+    gap: 8px;
+  }
+  .fr-password-form .fr-auth-note {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .fr-password-form .fr-auth-field {
+    gap: 3px;
+  }
+  .fr-password-form .fr-auth-field input {
+    height: 39px;
+  }
+}
+.fr-security-actions,
+.fr-recovery > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.fr-security-actions .btn,
+.fr-recovery .btn {
+  padding-inline: 4px;
+  font-size: 13px;
+  gap: 6px;
+}
+.fr-recovery {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg);
+  text-align: center;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.fr-recovery code {
+  display: block;
+  color: var(--accent);
+  font-size: clamp(15px, 4.5vw, 20px);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-weight: 650;
+  line-height: 1.7;
+  margin: 12px auto 16px;
+  width: 20ch;
+  max-width: 100%;
+  user-select: all;
+  -webkit-user-select: all;
+}
 .fr-auth-link:hover {
   color: var(--text);
 }

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -63,6 +64,7 @@ test('好友桌账号 · 绑定游客、跨设备登录、退出、清空站点�
     await expect(page.getByRole('alert')).toContainText('不一致')
     await page.getByLabel('确认密码').fill(password)
     await button(page, '注册并绑定').click()
+    await page.getByRole('button', { name: '我已保存', exact: true }).click()
     await expect(button(page, profile)).toBeVisible()
     await page.reload()
     await expect(button(page, profile)).toBeVisible()
@@ -123,5 +125,119 @@ test('好友桌账号 · 绑定游客、跨设备登录、退出、清空站点�
     await checkHand(page, hole)
   } finally {
     await device.close()
+  }
+})
+
+test('好友桌密码 · 修改与跨设备找回密码，旧登录失效并保留战绩和私人牌谱', async ({ page, browser }) => {
+  const username = 'p_' + randomBytes(6).toString('hex')
+  const [first, second, third] = Array.from({ length: 3 }, () => randomBytes(15).toString('hex'))
+  const profile = '账号管理 ' + username
+  const other = await browser.newPage({ viewport: page.viewportSize()! })
+  const field = (p: Page, name: string) => p.getByLabel(name, { exact: true })
+  async function recordCode(p: Page, changed = false) {
+    const code = await p.locator('.fr-recovery code').innerText()
+    expect(code).toMatch(/^([A-F0-9]{4}-){7}[A-F0-9]{4}$/)
+    expect(await p.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(code)
+    await button(p, changed ? '我已保存，去登录' : '我已保存').click()
+    return code
+  }
+  async function signIn(p: Page, password: string) {
+    await expect(field(p, '账号')).toHaveValue(username)
+    await field(p, '密码').fill(password)
+    await button(p, '登录').click()
+    await expect(button(p, profile)).toBeVisible()
+  }
+  async function shot(p: Page, name: string) {
+    if (process.env.FRIENDS_SHOTS)
+      await p.screenshot({
+        path: '.toolchain/recovery-' + test.info().project.name + '-' + name + '.png',
+        animations: 'disabled',
+        mask: [p.locator('code')],
+      })
+    expect(await p.locator('dialog').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  }
+  try {
+    await page.goto('/#/friends')
+    const url = page.url()
+    await button(page, '登录 / 注册').click()
+    await button(page, '注册账号').click()
+    await field(page, '账号').fill(username)
+    await field(page, '密码').fill(first)
+    await field(page, '确认密码').fill(first)
+    await button(page, '注册并绑定').click()
+    await expect(page.locator('.fr-recovery code')).toBeVisible()
+    await shot(page, 'save')
+    const original = await recordCode(page)
+    await button(page, profile).click()
+    await button(page, '更新找回码').click()
+    await field(page, '当前密码').fill(first)
+    await button(page, '生成新找回码').click()
+    const renewed = await recordCode(page)
+    expect(renewed).not.toBe(original)
+    await expect(button(page, profile)).toBeVisible()
+    await button(page, '创建').click()
+    await page.getByLabel('俱乐部名称').fill('周日俱乐部')
+    await button(page, '确认创建').click()
+    const club = await page.locator('.fr-group p b').innerText()
+    await button(page, '开桌').click()
+    await button(page, '立即开局').click()
+    const room = (await page.locator('.fr-share').innerText()).trim()
+    await button(page, '添加陪练').click()
+    await button(page, '开始发牌').click()
+    await expect(page.locator('.fr-chair.mine .pl-card')).toHaveCount(2)
+    const mine = await cards(page, '.fr-chair.mine')
+    await button(page, '弃牌').click()
+    await button(page, '管理').click()
+    await button(page, '结束牌局').click()
+    await button(page, '确认结束').click()
+    await button(page, '返回大厅').click()
+    await button(page, profile).click()
+    await button(page, '修改密码').click()
+    await shot(page, 'change')
+    await field(page, '当前密码').fill(first)
+    await field(page, '新密码').fill(second)
+    await field(page, '确认新密码').fill(first)
+    await button(page, '确认修改').click()
+    await expect(page.getByRole('alert')).toContainText('不一致')
+    await field(page, '确认新密码').fill(second)
+    await button(page, '确认修改').click()
+    const pendingDownload = page.waitForEvent('download')
+    await button(page, '下载保存').click()
+    const file = await pendingDownload
+    const content = readFileSync(await file.path(), 'utf-8')
+    const saved = content.match(/找回码 ([-A-F0-9]+)/)?.[1]
+    expect(content.includes(username) && !content.includes(second)).toBe(true)
+    const current = await recordCode(page, true)
+    expect(saved === current).toBe(true)
+    expect(current).not.toBe(renewed)
+    await signIn(page, second)
+    await expect(page.locator('.fr-room')).toContainText(room)
+
+    await other.goto(url)
+    await button(other, '登录 / 注册').click()
+    await button(other, '忘记密码？').click()
+    await shot(other, 'forgot')
+    await field(other, '账号').fill(username)
+    await field(other, '找回码').fill(saved!)
+    await field(other, '新密码').fill(third)
+    await field(other, '确认新密码').fill(third)
+    await button(other, '重置密码').click()
+    const fresh = await recordCode(other, true)
+    expect(fresh).not.toBe(current)
+    await page.reload()
+    await expect(button(page, '登录 / 注册')).toBeVisible()
+    await expect(page.getByText('暂无牌局')).toBeVisible()
+    await signIn(other, third)
+    await expect(other.locator('.fr-room')).toContainText(room)
+    await expect(other.locator('.fr-room')).toContainText('1 手 · -1')
+    await other.locator('.fr-tabs').getByText('俱乐部').click()
+    await expect(other.locator('.fr-group')).toContainText(club)
+    await other.locator('.fr-tabs').getByText('我的牌局').click()
+    await other.locator('.fr-room button').first().click()
+    await button(other, '牌谱').click()
+    await expect(other.locator('dialog')).toContainText('我的底牌')
+    expect(await cards(other, 'dialog')).toEqual(mine)
+  } finally {
+    await other.close()
   }
 })

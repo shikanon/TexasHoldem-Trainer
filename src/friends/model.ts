@@ -50,8 +50,15 @@ export interface Summary {
   net?: number
 }
 export const usernamePattern = /^[a-zA-Z0-9_\u4e00-\u9fff-]{3,24}$/
-export type Account = { username: string; nickname: string }
+export type Account = { username: string; nickname: string; needsRecovery?: true }
+export type PasswordAction =
+  | { op: 'changePassword'; currentPassword: string; newPassword: string }
+  | { op: 'resetPassword'; username: string; recoveryCode: string; newPassword: string }
+  | { op: 'renewRecovery'; currentPassword: string }
+export const normalizeRecovery = (value: string) => value.replace(/[-\s]/g, '').toUpperCase()
+export type Recovery = { username: string; code: string; login: boolean }
 export type AccountAction =
+  | PasswordAction
   | { op: 'register'; username: string; password: string; nickname: string }
   | { op: 'login'; username: string; password: string }
   | { op: 'logout' }
