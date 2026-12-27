@@ -17,8 +17,8 @@ export const interval = (cfg: Config) => cfg.levelHands ?? 5
 export function levelOf(hand: number, cfg: Config) {
   return Math.min(levels.length - 1, Math.floor((hand - 1) / interval(cfg)))
 }
-export const big = (g: Game) => (g.tournament ? g.cfg.blind : 1)
-export const step = (g: Game) => (g.tournament ? 1 : 0.5)
+export const big = (g: Game) => (g.tournament || g.live ? g.cfg.blind : 1)
+export const step = (g: Game) => (g.tournament || g.live ? 1 : 0.5)
 export function roundToChip(g: Game, n: number) {
   return Math.round(n / step(g)) * step(g)
 }
@@ -26,7 +26,7 @@ export function bb(g: Game, n: number) {
   return Math.round((n / big(g)) * 1e6) / 1e6
 }
 export function amount(g: Game, n: number) {
-  return g.tournament ? n + ' 筹码' : n + ' BB'
+  return g.tournament || g.live ? n + ' 筹码' : n + ' BB'
 }
 export function survivors(g: Game) {
   return g.seats.filter((s) => s.stack > 0)

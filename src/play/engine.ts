@@ -1,6 +1,6 @@
-import { deck, evaluate, handName, shuffle } from '../poker'
+import { deck, evaluate, handName, shuffle } from '../poker.ts'
 import type { HandRecord } from '../shared'
-import { amount, bb, big, finishHand, step, tournamentSeats, type Tournament } from './tournament'
+import { amount, bb, big, finishHand, step, tournamentSeats, type Tournament } from './tournament.ts'
 
 export const streets = ['翻前', '翻牌', '转牌', '河牌']
 export const boardSize = [0, 3, 4, 5]
@@ -54,6 +54,8 @@ export interface Seat {
   token: boolean
 }
 export interface Game {
+  // Network tables use integer chips and resolve variant-specific showdowns on the server.
+  live?: 'no-limit' | 'pot-limit'
   tournament?: Tournament
   id: string
   cfg: Config
@@ -269,7 +271,8 @@ export function nextDeal(g: Game) {
 export function legal(g: Game) {
   const s = g.seats[g.actor]
   const call = Math.min(g.bet - s.bet, s.stack)
-  const max = s.stack + s.bet
+  const stack = s.stack + s.bet
+  const max = g.live === 'pot-limit' ? Math.min(stack, g.bet + g.pot + call) : stack
   const min = Math.min(max, g.bet + g.increment)
   const raise =
     max > g.bet &&
@@ -328,7 +331,7 @@ function take(g: Game, move: Move) {
   advance(g)
 }
 
-function advance(g: Game) {
+export function advance(g: Game) {
   const live = g.seats.filter((s) => !s.folded)
   const active = live.filter((s) => s.stack > 0)
   // When the big blind is short, its nominal bring-in applies only
@@ -354,6 +357,11 @@ function advance(g: Game) {
     add(g, first.position, '退回未跟注 ' + amount(g, refund))
   }
   if (live.length === 1 || active.length < 2 || g.street === 3) {
+    if (g.live) {
+      g.actor = -1
+      g.reveals = live.length > 1
+      return
+    }
     settle(g, live)
     return
   }

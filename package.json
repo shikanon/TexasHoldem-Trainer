@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "friends": "vite build --outDir .toolchain/friends-preview && vite preview --outDir .toolchain/friends-preview --host 0.0.0.0 --port 4183 --strictPort --bypass-lock",
     "test": "vitest run src",
     "test:e2e": "npm run solver:build && npm run build && playwright test",
     "start": "npm run solver:build && npm run build && vite preview --host 0.0.0.0 --port 4173 --strictPort",
@@ -16,6 +17,7 @@
   },
   "dependencies": {
     "lucide-react": "^1.96.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

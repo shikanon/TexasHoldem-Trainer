@@ -1,6 +1,6 @@
-import { evaluate } from '../poker'
-import { blinds, type Game, type Move } from './engine'
-import { decisionView, type DecisionView } from './decision'
+import { evaluate } from '../poker.ts'
+import { blinds, type Game, type Move } from './engine.ts'
+import { decisionView, type DecisionView } from './decision.ts'
 
 const rank = (card: string) => '23456789TJQKA'.indexOf(card[0]) + 2
 
@@ -69,7 +69,7 @@ export function localDecision(g: DecisionView, random = Math.random): Move {
     quality > (open ? 0.59 : call ? 0.87 : 0.59) && random() < (open ? 0.81 : 0.59) + aggression + level * 0.1
   if (raise && (attack || bluff)) {
     const size = open
-      ? (g.kind === 'mtt' ? (max <= 12 * bb ? max : 2.2 * bb) : 2.5) + Math.max(0, g.pot - 1.5 * bb)
+      ? (g.kind === 'mtt' ? (max <= 12 * bb ? max : 2.2 * bb) : 2.5 * bb) + Math.max(0, g.pot - 1.5 * bb)
       : g.bet + (g.pot + call) * [1 / 3, 0.5, 0.75, 1][Math.floor(random() * 4)]
     const to = size > max * 0.74 ? max : Math.min(max, Math.max(min, Math.round(size / g.step) * g.step))
     return { type: 'raise', to }
