@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
 import { z } from 'zod'
@@ -9,9 +9,11 @@ import {
   modes,
   type Action,
   type Lobby,
+  type HistoryPage,
   type Table,
 } from '../../src/friends/model.ts'
 import { Room, TableError, check } from './room.ts'
+import { databasePath, FriendsStore, type Club } from './store.ts'
 
 const code = z.string().regex(/^\d{6}$/)
 const name = z.string().trim().min(1).max(12)
@@ -47,6 +49,7 @@ const move = z.union([
 ])
 const action = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('home') }),
+  z.strictObject({ op: z.literal('history'), code, before: z.int().positive() }),
   z.strictObject({ op: z.literal('club'), name, title }),
   z.strictObject({ op: z.enum(['joinClub', 'join']), code, name }),
   z.strictObject({ op: z.literal('create'), name, cfg }),
@@ -62,74 +65,149 @@ const action = z.discriminatedUnion('op', [
 const envelope = z.strictObject({ key: z.string().regex(/^[\da-f]{48}$/), action })
 
 export class Friends {
-  rooms = new Map<string, Room>()
-  clubs = new Map<string, { name: string; members: Map<string, string> }>()
+  private rooms = new Map<string, Room>()
+  private clubs: Map<string, Club>
+  private store: FriendsStore
+
+  constructor(path = ':memory:') {
+    this.store = new FriendsStore(path)
+    try {
+      this.clubs = this.store.clubs()
+    } catch (e) {
+      this.store.close()
+      throw e
+    }
+  }
+  close() {
+    try {
+      for (const room of this.rooms.values()) if (room.game && !room.resumeFrom) this.store.save(room)
+    } finally {
+      this.store.close()
+    }
+  }
   private issue() {
     let id: string
     do {
       id = String(randomInt(100000, 1000000))
-    } while (this.rooms.has(id) || this.clubs.has(id))
+    } while (this.store.hasRoom(id) || this.clubs.has(id))
     return id
   }
+  private commit(room: Room, prev?: Room) {
+    const hand = room.history[0]
+    const completed = hand?.result.number !== prev?.history[0]?.result.number
+    this.store.save(room, completed ? hand : undefined)
+    // Closed rooms stay on disk and are opened on demand for review.
+    if (room.closed) this.rooms.delete(room.code)
+    else this.rooms.set(room.code, room)
+    return room
+  }
+  private advance(room: Room, now: number) {
+    if (!room.due(now)) return room
+    const draft = room.copy()
+    draft.tick()
+    return this.commit(draft, room)
+  }
   tick() {
-    for (const [id, room] of this.rooms) {
-      if (Date.now() - room.lastSeen > 86400000) this.rooms.delete(id)
-      else room.tick()
+    const now = Date.now()
+    let failure: unknown
+    for (const room of this.rooms.values()) {
+      // Evict only idle cache entries. A live clock still needs its timer.
+      if (
+        (room.resumeFrom || (!room.active && !room.next && !room.ends)) &&
+        room.members.every((p) => p.bot || now - p.seen > 3600000)
+      ) {
+        this.rooms.delete(room.code)
+        continue
+      }
+      try {
+        this.advance(room, now)
+      } catch (err) {
+        // A failed settlement must not stop other tables' clocks.
+        failure ??= err
+      }
     }
+    if (failure) throw failure
   }
   private lobby(key: string): Lobby {
-    const rooms = [...this.rooms.values()].reverse()
+    const rooms = this.store.personal(key)
+    const mine = new Map(rooms.map((r) => [r.code, r]))
     const clubs = [...this.clubs].reverse().filter(([, c]) => c.members.has(key))
+    const open = clubs.length ? this.store.openTables() : []
     return {
-      rooms: rooms.filter((r) => r.members.some((m) => m.key === key)).map((r) => r.summary(key)),
+      rooms,
       clubs: clubs.map(([code, c]) => ({
         name: c.name,
         code,
         members: [...c.members.values()],
-        rooms: rooms.filter((r) => r.cfg.club === code && !r.closed).map((r) => r.summary(key)),
+        rooms: open.filter((r) => r.cfg.club === code).map((r) => mine.get(r.code) ?? r),
       })),
     }
   }
-  run(key: string, a: Action): Lobby | Table {
+  run(device: string, a: Action): Lobby | Table | HistoryPage {
+    // Only the browser retains the raw reconnect credential.
+    const key = createHash('sha256').update(device).digest('hex')
     if (a.op === 'home') return this.lobby(key)
-    if (a.op === 'club') {
-      check(this.clubs.size < 128, '本机俱乐部已满')
-      this.clubs.set(this.issue(), { name: a.title, members: new Map([[key, a.name]]) })
+    if (a.op === 'club' || a.op === 'joinClub') {
+      const code = a.op === 'club' ? this.issue() : a.code
+      if (a.op === 'club') check(this.clubs.size < 128, '本机俱乐部已满')
+      const prev =
+        a.op === 'club' ? { name: a.title, members: new Map<string, string>() } : this.clubs.get(code)
+      check(prev, '未找到俱乐部，请确认号码和服务器')
+      check(prev.members.size < 100 || prev.members.has(key), '俱乐部已满')
+      const club = { name: prev.name, members: new Map(prev.members).set(key, a.name) }
+      this.store.saveClub(code, club)
+      this.clubs.set(code, club)
       return this.lobby(key)
     }
-    if (a.op === 'joinClub') {
-      const club = this.clubs.get(a.code)
-      check(club, '未找到俱乐部，请确认号码和服务器')
-      check(club.members.size < 100 || club.members.has(key), '俱乐部已满')
-      club.members.set(key, a.name)
-      return this.lobby(key)
-    }
-    let room: Room
     if (a.op === 'create') {
-      check(this.rooms.size < 256, '本机牌桌已满')
+      check(this.store.recentOpenCount() < 256, '本机牌桌已满')
       check(!a.cfg.club || this.clubs.get(a.cfg.club)?.members.has(key), '请先加入俱乐部')
-      room = new Room(this.issue(), a.cfg, key, a.name)
-      this.rooms.set(room.code, room)
-    } else {
-      const r = this.rooms.get(a.code)
-      check(r, '未找到牌局，请确认房间号和服务器')
-      room = r
-      check(!room.cfg.club || this.clubs.get(room.cfg.club)?.members.has(key), '请先加入房主的俱乐部')
-      room.tick()
-      if (a.op === 'join') room.join(key, a.name)
+      const room = this.commit(new Room(this.issue(), a.cfg, key, a.name))
+      return room.view(room.members[room.host])
     }
-    const me = room.members.find((m) => m.key === key)
-    check(me, '请先输入昵称加入牌局')
-    room.lastSeen = me.seen = Date.now()
+    const current = this.rooms.get(a.code) ?? this.store.load(a.code)
+    check(current, '未找到牌局，请确认房间号和服务器')
+    check(!current.cfg.club || this.clubs.get(current.cfg.club)?.members.has(key), '请先加入房主的俱乐部')
+    const player = current.members.find((m) => m.key === key)
+    if (a.op === 'history') {
+      check(player, '请先加入牌局')
+      return this.store.history(a.code, a.before, player.id)
+    }
+    check(player || a.op === 'join', '请先输入昵称加入牌局')
+    const now = Date.now()
+    const prev = this.advance(current, now)
+    const wake = prev.resumeFrom && player && (player.seat >= 0 || player.id === prev.host)
+    if (a.op === 'view' && player && !wake) {
+      const me = prev.members[player.id]
+      me.seen = now
+      if (!prev.closed) this.rooms.set(a.code, prev)
+      return prev.view(me)
+    }
+    const room = prev.copy()
+    const me = a.op === 'join' ? room.join(key, a.name) : room.members[player!.id]
+    me.seen = now
+    if (wake) room.resume()
     room.command(me, a)
+    this.commit(room, prev)
     return room.view(me)
   }
 }
 
 function mount(server: ViteDevServer | PreviewServer) {
-  const service = new Friends()
-  const timer = setInterval(() => service.tick(), 300).unref()
-  server.httpServer?.once('close', () => clearInterval(timer))
+  let service: Friends | undefined
+  let reported = false
+  const timer = setInterval(() => {
+    try {
+      service?.tick()
+    } catch {
+      if (!reported) console.error('好友桌自动行动未能保存，将从上次已提交的牌局重试。')
+      reported = true
+    }
+  }, 300).unref()
+  server.httpServer?.once('close', () => {
+    clearInterval(timer)
+    service?.close()
+  })
   const seen = new Map<string, { start: number; count: number }>()
   server.middlewares.use('/api/friends', async (req, res) => {
     const send = (status: number, body: unknown) => {
@@ -153,7 +231,13 @@ function mount(server: ViteDevServer | PreviewServer) {
         text += part
         if (text.length > 4096) return send(413, { error: '请求过长' })
       }
-      const parsed = envelope.safeParse(JSON.parse(text))
+      let body: unknown
+      try {
+        body = JSON.parse(text)
+      } catch {
+        return send(400, { error: '请求格式有误' })
+      }
+      const parsed = envelope.safeParse(body)
       if (!parsed.success) return send(400, { error: '请检查昵称、房间号和牌局设置' })
       const { key, action } = parsed.data
       if (action.op === 'join' || action.op === 'joinClub') {
@@ -163,8 +247,12 @@ function mount(server: ViteDevServer | PreviewServer) {
         if (!bucket || bucket.start + 60000 < now) seen.set(ip, { start: now, count: 1 })
         else if (++bucket.count > 40) return send(429, { error: '尝试次数过多，一分钟后再试' })
       }
-      const data = service.run(key, action)
       const addr = server.httpServer?.address()
+      if (!service) {
+        if (!addr || typeof addr === 'string') throw Error('无法确定服务端口')
+        service = new Friends(databasePath(addr.port, server.config.root))
+      }
+      const data = service.run(key, action)
       if (
         host &&
         /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host) &&
@@ -184,7 +272,11 @@ function mount(server: ViteDevServer | PreviewServer) {
       send(200, data)
     } catch (err) {
       if (err instanceof TableError) send(409, { error: err.message })
-      else send(400, { error: '无法处理操作，请刷新重试' })
+      else {
+        if (!reported) console.error('好友桌无法读写存档，请检查磁盘、目录权限及数据库版本。')
+        reported = true
+        send(503, { error: '好友桌存档暂不可用，请检查服务端后重试。' })
+      }
     }
   })
 }

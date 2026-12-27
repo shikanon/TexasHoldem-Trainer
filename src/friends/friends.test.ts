@@ -147,7 +147,7 @@ describe('好友桌权限、带入与房间状态', () => {
     expect(r.game!.seats[0].player).toBe(1)
   })
   it('俱乐部房仅组内可见，旁观禁言，刷新后保持同一身份', () => {
-    const f = new Friends()
+    const f = new Friends(':memory:')
     const { clubs } = f.run('a', { op: 'club', title: '周末', name: '甲' }) as Lobby
     const club = clubs[0].code
     const { code: roomCode } = f.run('a', {
@@ -163,6 +163,7 @@ describe('好友桌权限、带入与房间状态', () => {
     expect(() => f.run('b', { op: 'chat', code: roomCode, text: '旁观' })).toThrow('禁言')
     expect((f.run('b', { op: 'view', code: roomCode }) as Table).me).toBe(guest.me)
     expect(() => f.run('c', { op: 'view', code: roomCode })).toThrow()
+    f.close()
   })
 })
 describe('模拟筹码与变体', () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Action, Lobby, Table } from './model'
+import type { Action, HistoryPage, Lobby, Table } from './model'
 
 function identity() {
   const existing = localStorage.getItem('pl.friends.device')
@@ -51,7 +51,7 @@ export function useFriends(defaultName: string) {
         setOffline(false)
         if (!response.ok) {
           fail(data.error || '操作未完成，请重试')
-          if (action.op === 'view') {
+          if (action.op === 'view' && response.status === 409) {
             setRoom(undefined)
             location.hash = '/friends'
           }
@@ -60,6 +60,7 @@ export function useFriends(defaultName: string) {
         const host = response.headers.get('X-Friends-Host')
         if (host) setOrigin(location.protocol + '//' + host)
         if ('name' in action) localStorage.setItem('pl.friends.nick', action.name)
+        if (action.op === 'history') return data as HistoryPage
         if ('players' in data) {
           offset.current = data.serverTime - Date.now()
           setRoom(data as Table)

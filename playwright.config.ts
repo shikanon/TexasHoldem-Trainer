@@ -10,6 +10,7 @@ export default defineConfig({
   workers: 3,
   timeout: 40_000,
   webServer: {
+    env: { POKERLAB_FRIENDS_DIR: ':memory:' },
     command: 'npm run preview -- --host 127.0.0.1 --port 4178 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:4178',
     reuseExistingServer: false,
