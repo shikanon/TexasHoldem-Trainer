@@ -1,5 +1,5 @@
-import { boardSize, legal, potOdds, streets, type Game } from './engine'
-import { big, step } from './tournament'
+import { boardSize, legal, potOdds, streets, type Game } from './engine.ts'
+import { big, step } from './tournament.ts'
 
 // Public game information + the acting seat's private cards only. Allowlist
 // fields explicitly: both Game and Game.cfg can contain unrevealed cards.
@@ -28,7 +28,7 @@ export function decisionView(g: Game) {
     street: streets[g.street],
     pot: g.pot,
     bet: g.bet,
-    amounts: g.tournament ? ('chips' as const) : ('bb' as const),
+    amounts: g.tournament || g.live ? ('chips' as const) : ('bb' as const),
     bigBlind: big(g),
     step: step(g),
     legal: legal(g),

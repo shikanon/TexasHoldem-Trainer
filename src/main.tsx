@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useRef, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   LayoutGrid,
+  UsersRound,
   Crosshair,
   Swords,
   ScanLine,
@@ -49,6 +50,7 @@ const Preflop = lazy(() => import('./preflop'))
 const Solver = lazy(() => import('./solver'))
 const PushFold = lazy(() => import('./pushfold'))
 const Strategy = lazy(() => import('./strategy'))
+const Friends = lazy(() => import('./friends'))
 const Play = lazy(() => import('./play'))
 const River = lazy(() => import('./River'))
 const Tools = lazy(() => import('./Tools'))
@@ -59,6 +61,7 @@ const sections = [
     items: [
       ['home', '训练大厅', LayoutGrid],
       ['play', '实战训练', Swords],
+      ['friends', '好友桌', UsersRound],
       ['scenario', '场景训练', ScanLine],
       ['map', '特训地图', Map],
       ['focus', '弱点特训', Crosshair],
@@ -101,12 +104,14 @@ const titles: Record<string, string> = {
 const mobileItems = [
   ['home', '大厅', LayoutGrid],
   ['play', '实战', Swords],
+  ['friends', '好友桌', UsersRound],
   ['solver', '策略', Grid3x3],
   ['learn', '学院', BookOpenCheck],
   ['profile', '我的', UserRound],
 ] as const
 function current() {
   const route = location.hash.slice(2)
+  if (/^friends\/\d{6}$/.test(route)) return 'friends'
   return Object.hasOwn(titles, route) ? route : 'home'
 }
 function App() {
@@ -220,6 +225,8 @@ function App() {
   ))
   function content() {
     switch (page) {
+      case 'friends':
+        return <Friends name={p.name} />
       case 'scenario':
       case 'quick':
       case 'play':

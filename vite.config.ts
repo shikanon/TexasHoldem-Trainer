@@ -1,3 +1,4 @@
+import { friendsPlugin } from './server/friends/index.ts'
 import { geckoPlugin } from './server/gecko.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -7,7 +8,7 @@ import react from '@vitejs/plugin-react'
 import { solverPlugin } from './server/plugin.ts'
 
 export default defineConfig({
-  plugins: [react(), precache(), solverPlugin(), geckoPlugin()],
+  plugins: [react(), precache(), solverPlugin(), geckoPlugin(), friendsPlugin()],
   base: './',
   server: {
     fs: {
