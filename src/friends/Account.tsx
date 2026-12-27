@@ -1,13 +1,24 @@
 import { useState } from 'react'
-import { BadgeCheck, Eye, EyeOff, KeyRound, LogOut, ShieldCheck, UserRound } from 'lucide-react'
+import { BadgeCheck, Eye, EyeOff, KeyRound, LockKeyhole, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 import { Dialog } from '../parts'
 import { usernamePattern } from './model'
+import { PasswordDialog, type PasswordMode } from './Recovery'
 import type { Session } from './useFriends'
 
-type Mode = 'login' | 'register' | 'profile'
-export function AccountDialog({ s, initial, close }: { s: Session; initial: Mode; close: () => void }) {
+type Mode = 'login' | 'register' | 'profile' | PasswordMode
+export function AccountDialog({
+  s,
+  initial,
+  initialUsername = '',
+  close,
+}: {
+  s: Session
+  initial: Mode
+  initialUsername?: string
+  close: () => void
+}) {
   const [mode, setMode] = useState(initial)
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(initialUsername)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [visible, show] = useState(false)
@@ -23,6 +34,19 @@ export function AccountDialog({ s, initial, close }: { s: Session; initial: Mode
     setConfirm('')
     show(false)
     s.fail('')
+  }
+  if (mode === 'change' || mode === 'reset' || mode === 'renew') {
+    return (
+      <PasswordDialog
+        key={mode}
+        mode={mode}
+        s={s}
+        initialUsername={account?.username ?? username}
+        back={() => switchTo(account ? 'profile' : 'login')}
+        forgot={() => switchTo('reset')}
+        close={close}
+      />
+    )
   }
   async function submit() {
     if (s.busy) return
@@ -188,25 +212,54 @@ export function AccountDialog({ s, initial, close }: { s: Session; initial: Mode
           {s.busy ? '处理中…' : profile ? '保存昵称' : register ? '注册并绑定' : '登录'}
         </button>
         {account ? (
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={s.busy}
-            onClick={() => s.request({ op: 'logout' })}
-          >
-            <LogOut size={15} />
-            退出登录
-          </button>
+          <>
+            <div className="fr-security-actions">
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={s.busy}
+                onClick={() => switchTo('change')}
+              >
+                <LockKeyhole size={15} />
+                修改密码
+              </button>
+              <button type="button" className="btn ghost" disabled={s.busy} onClick={() => switchTo('renew')}>
+                <ShieldCheck size={15} />
+                {account.needsRecovery ? '生成找回码' : '更新找回码'}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={s.busy}
+              onClick={() => s.request({ op: 'logout' })}
+            >
+              <LogOut size={15} />
+              退出登录
+            </button>
+          </>
         ) : (
-          <button
-            type="button"
-            className="fr-auth-link"
-            disabled={s.busy}
-            onClick={() => switchTo(profile ? 'login' : 'profile')}
-          >
-            <UserRound size={15} />
-            {profile ? '返回账号登录' : '修改游客昵称'}
-          </button>
+          <div className={mode === 'login' ? 'between' : ''}>
+            <button
+              type="button"
+              className="fr-auth-link"
+              disabled={s.busy}
+              onClick={() => switchTo(profile ? 'login' : 'profile')}
+            >
+              <UserRound size={15} />
+              {profile ? '返回账号登录' : '修改游客昵称'}
+            </button>
+            {mode === 'login' && (
+              <button
+                type="button"
+                className="fr-auth-link accent"
+                disabled={s.busy}
+                onClick={() => switchTo('reset')}
+              >
+                忘记密码？
+              </button>
+            )}
+          </div>
         )}
       </form>
     </Dialog>

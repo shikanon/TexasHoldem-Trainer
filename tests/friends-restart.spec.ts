@@ -131,6 +131,7 @@ test('好友桌 · 在加注、散桌和绑定账号后强制重启，恢复牌�
     await page.getByLabel('密码', { exact: true }).fill(password)
     await page.getByLabel('确认密码').fill(password)
     await page.getByRole('button', { name: '注册并绑定' }).click()
+    await page.getByRole('button', { name: '我已保存', exact: true }).click()
     const profile = page.getByRole('button', { name: '账号管理 ' + username })
     await expect(profile).toBeVisible()
     await stop()

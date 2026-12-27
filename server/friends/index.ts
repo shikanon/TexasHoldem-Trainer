@@ -8,6 +8,7 @@ import {
   durations,
   modes,
   usernamePattern,
+  normalizeRecovery,
   type Action,
   type Lobby,
   type HistoryPage,
@@ -73,6 +74,18 @@ const password = z
 const accountAction = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('register'), username, password, nickname: name }),
   z.strictObject({ op: z.literal('login'), username, password }),
+  z.strictObject({ op: z.literal('changePassword'), currentPassword: password, newPassword: password }),
+  z.strictObject({
+    op: z.literal('resetPassword'),
+    username,
+    recoveryCode: z
+      .string()
+      .max(96)
+      .transform(normalizeRecovery)
+      .pipe(z.string().regex(/^[A-F0-9]{32}$/)),
+    newPassword: password,
+  }),
+  z.strictObject({ op: z.literal('renewRecovery'), currentPassword: password }),
   z.strictObject({ op: z.literal('logout') }),
   z.strictObject({ op: z.literal('rename'), nickname: name }),
 ])
@@ -264,8 +277,8 @@ function mount(server: ViteDevServer | PreviewServer) {
         const op = (body as { action?: { op?: string } } | null)?.action?.op
         return send(400, {
           error:
-            op === 'login' || op === 'register'
-              ? '请检查账号、密码和昵称格式。'
+            op && ['register', 'login', 'resetPassword', 'changePassword', 'renewRecovery'].includes(op)
+              ? '请检查账号、密码或找回码的格式。'
               : '请检查昵称、房间号和牌局设置',
         })
       }
@@ -291,16 +304,15 @@ function mount(server: ViteDevServer | PreviewServer) {
         action.op === 'register' ||
         action.op === 'login' ||
         action.op === 'logout' ||
-        action.op === 'rename'
+        action.op === 'rename' ||
+        action.op === 'changePassword' ||
+        action.op === 'renewRecovery' ||
+        action.op === 'resetPassword'
       ) {
         const accounts = service.accounts
         const who = accounts.resolve(key, token, account)
-        if (action.op === 'rename') {
-          accounts.rename(who, action.nickname)
-        } else {
-          let next = ''
-          if (action.op === 'logout') accounts.logout(token)
-          else next = await accounts.signIn(who, action, req.socket.remoteAddress ?? '')
+        const ip = req.socket.remoteAddress ?? ''
+        const setCookie = (next: string) => {
           const secure = 'encrypted' in req.socket && req.socket.encrypted ? '; Secure' : ''
           res.setHeader(
             'Set-Cookie',
@@ -310,6 +322,25 @@ function mount(server: ViteDevServer | PreviewServer) {
               (next ? sessionSeconds : 0) +
               secure,
           )
+        }
+        if (action.op === 'rename') accounts.rename(who, action.nickname)
+        else if (action.op === 'logout') {
+          accounts.logout(token)
+          setCookie('')
+        } else if (action.op === 'login' || action.op === 'register') {
+          const result = await accounts.signIn(who, action, ip)
+          setCookie(result.token)
+          return send(200, { ok: true, username: result.username, recoveryCode: result.recoveryCode })
+        } else {
+          if (
+            action.op === 'resetPassword' &&
+            who.account &&
+            who.account.username !== action.username.toLowerCase()
+          )
+            throw new AccountError(409, '请先退出当前账号。')
+          const result = await accounts.updatePassword(action, token, ip)
+          if (action.op !== 'renewRecovery') setCookie('')
+          return send(200, { ok: true, ...result })
         }
         return send(200, { ok: true })
       }

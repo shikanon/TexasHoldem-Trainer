@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Dialog } from '../parts'
 import { AccountDialog } from './Account'
+import { RecoveryDialog } from './Recovery'
 import {
   blinds,
   buyIn,
@@ -308,10 +309,11 @@ function Configure({
 
 export function Lobby({ s }: { s: Session }) {
   const [dialog, open] = useState('')
+  const [loginName, setLoginName] = useState('')
   const [clubs, tab] = useState(false)
   const [config, configure] = useState<{ club: string; initial?: Settings }>()
   useEffect(() => {
-    if (s.invite) open('join')
+    if (s.invite) open((current) => (current === 'login' ? current : 'join'))
     else open((current) => (current === 'join' ? '' : current))
   }, [s.invite])
   function close() {
@@ -322,6 +324,21 @@ export function Lobby({ s }: { s: Session }) {
   function create(club = '', initial?: Settings) {
     configure({ club, initial })
     window.scrollTo(0, 0)
+  }
+  if (s.recovery) {
+    const recovery = s.recovery
+    return (
+      <RecoveryDialog
+        recovery={recovery}
+        done={() => {
+          if (recovery.login) {
+            setLoginName(recovery.username)
+            open('login')
+          }
+          s.dismissRecovery()
+        }}
+      />
+    )
   }
   if (config) return <Configure s={s} {...config} close={() => configure(undefined)} />
   const { rooms, account } = s.lobby
@@ -438,6 +455,14 @@ export function Lobby({ s }: { s: Session }) {
             {s.alert}
           </p>
         )}
+        {account?.needsRecovery && (
+          <button className="fr-bind" onClick={() => open('renew')}>
+            <ShieldCheck size={17} />
+            <span>保存找回码，以便忘记密码时找回账号</span>
+            <b>立即设置</b>
+            <ChevronRight size={14} />
+          </button>
+        )}
         {!account && (rooms.length > 0 || s.lobby.clubs.length > 0) && (
           <button className="fr-bind" onClick={() => open('register')}>
             <ShieldCheck size={17} />
@@ -479,8 +504,8 @@ export function Lobby({ s }: { s: Session }) {
         <LockKeyhole size={14} />
         同一服务内约局 · 仅使用模拟筹码
       </p>
-      {dialog === 'login' || dialog === 'register' || dialog === 'profile' ? (
-        <AccountDialog s={s} initial={dialog} close={close} />
+      {dialog === 'login' || dialog === 'register' || dialog === 'profile' || dialog === 'renew' ? (
+        <AccountDialog s={s} initial={dialog} initialUsername={loginName} close={close} />
       ) : (
         dialog && (
           <CodeForm

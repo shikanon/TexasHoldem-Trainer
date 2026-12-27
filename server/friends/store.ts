@@ -31,8 +31,8 @@ export class FriendsStore {
       db.exec(
         'PRAGMA busy_timeout=2000; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON',
       )
-      const version = db.prepare('PRAGMA user_version').get()!.user_version
-      if (version !== 0 && version !== 1 && version !== 2) throw Error('不支持的好友桌存档版本')
+      const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
+      if (![0, 1, 2, 3].includes(version)) throw Error('不支持的好友桌存档版本')
       if (!version)
         db.exec(`
         BEGIN IMMEDIATE;
@@ -47,7 +47,7 @@ export class FriendsStore {
         PRAGMA user_version=1;
         COMMIT;
       `)
-      if (version !== 2)
+      if (version < 2)
         db.exec(`
         BEGIN IMMEDIATE;
         CREATE TABLE accounts(username TEXT PRIMARY KEY, player TEXT NOT NULL UNIQUE,
@@ -56,6 +56,13 @@ export class FriendsStore {
           expires INTEGER NOT NULL);
         CREATE INDEX session_expiry ON sessions(expires);
         PRAGMA user_version=2;
+        COMMIT;
+      `)
+      if (version < 3)
+        db.exec(`
+        BEGIN IMMEDIATE;
+        ALTER TABLE accounts ADD COLUMN recovery_hash TEXT;
+        PRAGMA user_version=3;
         COMMIT;
       `)
       this.accounts = new Accounts(db)
