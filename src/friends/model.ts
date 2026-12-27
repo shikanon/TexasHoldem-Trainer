@@ -49,7 +49,16 @@ export interface Summary {
   hands: number
   net?: number
 }
+export const usernamePattern = /^[a-zA-Z0-9_\u4e00-\u9fff-]{3,24}$/
+export type Account = { username: string; nickname: string }
+export type AccountAction =
+  | { op: 'register'; username: string; password: string; nickname: string }
+  | { op: 'login'; username: string; password: string }
+  | { op: 'logout' }
+  | { op: 'rename'; nickname: string }
+
 export interface Lobby {
+  account?: Account
   rooms: Summary[]
   clubs: { code: string; name: string; members: string[]; rooms: Summary[] }[]
 }

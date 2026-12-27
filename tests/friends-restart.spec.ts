@@ -20,7 +20,7 @@ async function unusedPort() {
 }
 
 // Kill only our isolated preview. This exercises durability without close hooks.
-test('好友桌 · 在加注和散桌后分别强制重启服务，原浏览器回桌并回看最早牌谱', async ({ page }, info) => {
+test('好友桌 · 在加注、散桌和绑定账号后强制重启，恢复牌局、牌谱与登录状态', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', '每轮只启动一组独立进程')
   test.setTimeout(60000)
   const port = await unusedPort()
@@ -121,6 +121,24 @@ test('好友桌 · 在加注和散桌后分别强制重启服务，原浏览器�
     await expect(entries.last()).toContainText('加注至 8')
     await expect(entries.last().locator('.pl-card')).toHaveCount(2)
     await expect(page.getByRole('button', { name: '加载更早牌谱' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: '关闭', exact: true }).click()
+    await page.getByRole('button', { name: '返回大厅' }).click()
+    await page.locator('.fr-bind').click()
+    const username = 'restart_' + randomBytes(5).toString('hex')
+    const password = randomBytes(16).toString('hex')
+    await page.getByLabel('账号', { exact: true }).fill(username)
+    await page.getByLabel('密码', { exact: true }).fill(password)
+    await page.getByLabel('确认密码').fill(password)
+    await page.getByRole('button', { name: '注册并绑定' }).click()
+    const profile = page.getByRole('button', { name: '账号管理 ' + username })
+    await expect(profile).toBeVisible()
+    await stop()
+    await start()
+    await page.reload()
+    await expect(profile).toBeVisible()
+    await expect(page.locator('.fr-room')).toContainText('11 手 · -2')
+    await expect(page.locator('.fr-room')).toContainText(code)
   } finally {
     await stop()
     rmSync(dir, { recursive: true, force: true })

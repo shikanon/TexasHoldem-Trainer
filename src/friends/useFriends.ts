@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Action, HistoryPage, Lobby, Table } from './model'
+import type { AccountAction, Action, HistoryPage, Lobby, Table } from './model'
 
+const authEvent = 'pl.friends.authChanged'
+function retireGuest(key: string) {
+  if (localStorage.getItem('pl.friends.device') === key) {
+    localStorage.removeItem('pl.friends.device')
+    localStorage.removeItem('pl.friends.nick')
+  }
+}
 function identity() {
   const existing = localStorage.getItem('pl.friends.device')
   if (existing && /^[0-9a-f]{48}$/.test(existing)) return existing
@@ -14,8 +21,11 @@ function routeCode() {
   return location.hash.match(/^#\/friends\/(\d{6})$/)?.[1] ?? ''
 }
 export function useFriends(defaultName: string) {
-  const [key] = useState(identity)
+  const [revision, refresh] = useState(0)
   const [nick, setNick] = useState(() => localStorage.getItem('pl.friends.nick') || defaultName.slice(0, 12))
+  // The server compares this hint with the cookie before accepting an action.
+  const viewer = useRef<string | undefined>(undefined)
+  const profileLoaded = useRef(false)
   const [lobby, setLobby] = useState<Lobby>({ rooms: [], clubs: [] })
   const [room, setRoom] = useState<Table>()
   const [code, setCode] = useState(routeCode)
@@ -27,8 +37,18 @@ export function useFriends(defaultName: string) {
   const sequence = useRef(0)
   const pending = useRef(false)
   const offset = useRef(0)
+  const reset = useCallback(() => {
+    sequence.current++
+    viewer.current = undefined
+    profileLoaded.current = false
+    setRoom(undefined)
+    setLobby({ rooms: [], clubs: [] })
+    setInvite('')
+    setNick(localStorage.getItem('pl.friends.nick') || defaultName.slice(0, 12))
+    refresh((n) => n + 1)
+  }, [defaultName])
   const request = useCallback(
-    async (action: Action, quiet = false) => {
+    async (action: Action | AccountAction, quiet = false) => {
       if (pending.current) return
       if (!quiet) {
         loading(true)
@@ -39,10 +59,15 @@ export function useFriends(defaultName: string) {
       const control = new AbortController()
       const timeout = setTimeout(() => control.abort(), 6000)
       try {
+        const key = identity()
         const response = await fetch('./api/friends', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key, action }),
+          body: JSON.stringify({
+            key,
+            action,
+            account: viewer.current ?? (action.op === 'home' ? undefined : ''),
+          }),
           signal: control.signal,
           cache: 'no-store',
         })
@@ -51,22 +76,40 @@ export function useFriends(defaultName: string) {
         setOffline(false)
         if (!response.ok) {
           fail(data.error || '操作未完成，请重试')
-          if (action.op === 'view' && response.status === 409) {
+          if (response.status === 401) {
+            if (!profileLoaded.current && viewer.current)
+              fail('未能保持登录，请允许此站点使用 Cookie 后重新登录。')
+            if (data.renewGuest) retireGuest(key)
+            reset()
+          } else if (action.op === 'view' && response.status === 409) {
             setRoom(undefined)
             location.hash = '/friends'
           }
           return
         }
+        if ('ok' in data) {
+          if (action.op === 'register') retireGuest(key)
+          reset()
+          if (action.op === 'register' || action.op === 'login')
+            viewer.current = action.username.trim().toLowerCase()
+          localStorage.setItem(authEvent, String(Date.now()))
+          return data as { ok: true }
+        }
         const host = response.headers.get('X-Friends-Host')
         if (host) setOrigin(location.protocol + '//' + host)
-        if ('name' in action) localStorage.setItem('pl.friends.nick', action.name)
+        if ('name' in action && !viewer.current) localStorage.setItem('pl.friends.nick', action.name)
         if (action.op === 'history') return data as HistoryPage
         if ('players' in data) {
           offset.current = data.serverTime - Date.now()
           setRoom(data as Table)
           setInvite('')
           if (routeCode() !== data.code) location.hash = '/friends/' + data.code
-        } else setLobby(data as Lobby)
+        } else {
+          if (data.account && !profileLoaded.current) setNick(data.account.nickname)
+          profileLoaded.current = true
+          viewer.current = data.account?.username ?? ''
+          setLobby(data as Lobby)
+        }
         return data as Table | Lobby
       } catch {
         if (sequence.current === n) setOffline(true)
@@ -78,7 +121,7 @@ export function useFriends(defaultName: string) {
         }
       }
     },
-    [key],
+    [reset],
   )
   useEffect(() => {
     const route = () => {
@@ -88,12 +131,17 @@ export function useFriends(defaultName: string) {
       setRoom((current) => (current?.code === next ? current : undefined))
       setInvite('')
     }
+    const changed = (e: StorageEvent) => {
+      if (e.key === authEvent || e.key === null) reset()
+    }
+    addEventListener('storage', changed)
     addEventListener('hashchange', route)
     return () => {
       sequence.current++
+      removeEventListener('storage', changed)
       removeEventListener('hashchange', route)
     }
-  }, [])
+  }, [reset])
   useEffect(() => {
     let stopped = false
     let timer: number
@@ -114,7 +162,7 @@ export function useFriends(defaultName: string) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [room?.code, code, request])
+  }, [room?.code, code, request, revision])
   useEffect(() => {
     if (!error) return
     const timeout = setTimeout(() => fail(''), 4500)
@@ -122,6 +170,7 @@ export function useFriends(defaultName: string) {
   }, [error])
   const alert = offline ? '无法连接好友桌服务，正在重试。请确认已启动 PokerLab 服务。' : error
   return {
+    revision,
     room,
     lobby,
     invite,

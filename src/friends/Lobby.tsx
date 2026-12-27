@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
+  BadgeCheck,
+  ShieldCheck,
   ChevronRight,
   Club,
   Crown,
@@ -20,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Dialog } from '../parts'
+import { AccountDialog } from './Account'
 import {
   blinds,
   buyIn,
@@ -73,11 +76,13 @@ function CodeForm({
   club,
   close,
   create = false,
+  login,
 }: {
   s: Session
   club: boolean
   close: () => void
   create?: boolean
+  login: () => void
 }) {
   const [code, setCode] = useState(club ? '' : s.invite)
   const [title, setTitle] = useState('')
@@ -150,6 +155,11 @@ function CodeForm({
       >
         {create ? '确认创建' : club ? '确认加入' : '进入牌桌'} <ChevronRight size={17} />
       </button>
+      {!club && !s.lobby.account && (
+        <button className="fr-auth-link" onClick={login}>
+          已有座位？登录找回
+        </button>
+      )}
     </Dialog>
   )
 }
@@ -314,7 +324,7 @@ export function Lobby({ s }: { s: Session }) {
     window.scrollTo(0, 0)
   }
   if (config) return <Configure s={s} {...config} close={() => configure(undefined)} />
-  const { rooms } = s.lobby
+  const { rooms, account } = s.lobby
   function row(r: Summary) {
     const Icon = icons[r.cfg.mode]
     return (
@@ -413,16 +423,28 @@ export function Lobby({ s }: { s: Session }) {
               俱乐部
             </button>
           </div>
-          <button className="row muted" onClick={() => open('name')}>
-            <UserRound size={15} />
-            {s.nick}
-            <ChevronRight size={15} />
+          <button
+            className="fr-account"
+            aria-label={account ? '账号管理 ' + account.username : '登录 / 注册'}
+            onClick={() => open(account ? 'profile' : 'login')}
+          >
+            {account ? <BadgeCheck size={16} /> : <UserRound size={16} />}
+            <span>{account ? account.nickname : '登录 / 注册'}</span>
+            <ChevronRight size={14} />
           </button>
         </div>
         {s.alert && !dialog && (
           <p role="alert" className="fr-error">
             {s.alert}
           </p>
+        )}
+        {!account && (rooms.length > 0 || s.lobby.clubs.length > 0) && (
+          <button className="fr-bind" onClick={() => open('register')}>
+            <ShieldCheck size={17} />
+            <span>绑定账号，换设备也能找回记录</span>
+            <b>注册绑定</b>
+            <ChevronRight size={14} />
+          </button>
         )}
         {clubs ? (
           s.lobby.clubs.length ? (
@@ -457,24 +479,21 @@ export function Lobby({ s }: { s: Session }) {
         <LockKeyhole size={14} />
         同一服务内约局 · 仅使用模拟筹码
       </p>
-      {dialog === 'name' ? (
-        <Dialog title="好友桌昵称" close={close}>
-          <Nick s={s} />
-          <p className="muted">新建或首次加入牌桌时生效。</p>
-          <button
-            className="btn primary"
-            disabled={!s.nick.trim()}
-            onClick={() => {
-              localStorage.setItem('pl.friends.nick', s.nick.trim())
-              close()
-            }}
-          >
-            保存
-          </button>
-        </Dialog>
+      {dialog === 'login' || dialog === 'register' || dialog === 'profile' ? (
+        <AccountDialog s={s} initial={dialog} close={close} />
       ) : (
         dialog && (
-          <CodeForm key={s.invite} club={dialog !== 'join'} create={dialog === 'club'} s={s} close={close} />
+          <CodeForm
+            key={s.invite}
+            club={dialog !== 'join'}
+            create={dialog === 'club'}
+            s={s}
+            close={close}
+            login={() => {
+              s.fail('')
+              open('login')
+            }}
+          />
         )
       )}
     </>
