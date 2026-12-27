@@ -19,13 +19,21 @@ export function check(ok: unknown, message: string): asserts ok {
 }
 type Member = Player & { key: string; seen: number; contribution: number }
 
+export type StoredHand = { result: Result; holes: Record<number, string[]> }
+export function visibleHand(hand: StoredHand, id: number): Result {
+  return { ...hand.result, mine: hand.holes[id] }
+}
+export type RoomState = ReturnType<Room['snapshot']>
+
 export class Room {
   members: Member[] = []
   host = 0
   game?: Game
   reserve: string[] = []
-  history: Result[] = []
-  private holes: Map<number, string[]>[] = []
+  history: StoredHand[] = []
+  // A restarted clock stays frozen until a seated player or the host returns.
+  resumeFrom = 0
+  private claimAfter = 0
   chat: Table['chat'] = []
   turn = 0
   ends = 0
@@ -34,7 +42,6 @@ export class Room {
   paused = false
   closed = false
   closing = false
-  lastSeen = Date.now()
   lastBB = -1
   pool = 0
   round = ''
@@ -47,6 +54,79 @@ export class Room {
     const owner = this.join(key, name)
     this.host = owner.id
     this.sit(owner, 0)
+  }
+  // Keep the live deal separate from immutable, individually archived results.
+  snapshot() {
+    return {
+      code: this.code,
+      cfg: this.cfg,
+      host: this.host,
+      members: this.members,
+      game: this.game,
+      reserve: this.reserve,
+      chat: this.chat,
+      turn: this.turn,
+      ends: this.ends,
+      next: this.next,
+      deadline: this.deadline,
+      paused: this.paused,
+      closed: this.closed,
+      closing: this.closing,
+      lastBB: this.lastBB,
+      pool: this.pool,
+      round: this.round,
+    }
+  }
+  static restore(state: RoomState, history: StoredHand[], savedAt: number): Room {
+    const room: Room = Object.assign(Object.create(Room.prototype), state, {
+      history,
+      resumeFrom: 0,
+      claimAfter: 0,
+    })
+    if (
+      !room.members[room.host] ||
+      room.members.some((p, i) => p.id !== i) ||
+      (room.active && !room.game?.seats[room.game.actor]) ||
+      room.hands - Number(room.active) !== (history[0]?.result.number ?? 0)
+    )
+      throw Error('好友桌存档与牌谱不一致')
+    for (const m of room.members) if (!m.bot) m.seen = 0
+    if (!room.closed) {
+      room.claimAfter = Date.now() + 60_000
+      if (room.game) room.resumeFrom = savedAt
+    }
+    return room
+  }
+  // Changes are published to the live cache only after the database commits.
+  copy(): Room {
+    return Object.assign(Object.create(Room.prototype), structuredClone(this.snapshot()), {
+      history: this.history.slice(),
+      resumeFrom: this.resumeFrom,
+      claimAfter: this.claimAfter,
+    })
+  }
+  resume() {
+    if (!this.resumeFrom) return
+    const now = Date.now()
+    if (this.ends) this.ends = now + Math.max(0, this.ends - this.resumeFrom)
+    if (this.next) this.next = now + 6500
+    if (this.active) this.deadline = now + this.actionTime()
+    this.resumeFrom = 0
+  }
+  private actionTime() {
+    const actor = this.members[this.actor]
+    return actor.bot ? 1150 : actor.away ? 1300 : this.cfg.seconds * 1000
+  }
+  due(now: number) {
+    return (
+      !this.closed &&
+      !this.resumeFrom &&
+      !!(
+        (this.ends && !this.closing && now >= this.ends) ||
+        (this.active && now >= this.deadline) ||
+        (this.next && now >= this.next)
+      )
+    )
   }
   get active() {
     return !!this.game && this.game.actor >= 0
@@ -76,7 +156,7 @@ export class Room {
     )
   }
   get claim() {
-    return Date.now() - this.members[this.host].seen > 60000
+    return Date.now() >= this.claimAfter && Date.now() - this.members[this.host].seen > 60000
   }
 
   join(key: string, name: string, bot = false) {
@@ -172,8 +252,7 @@ export class Room {
     ++this.turn
     const g = this.game!
     if (this.active) {
-      const actor = this.members[this.actor]
-      this.deadline = Date.now() + (actor.bot ? 1150 : actor.away ? 1300 : this.cfg.seconds * 1000)
+      this.deadline = Date.now() + this.actionTime()
       return
     }
     this.deadline = 0
@@ -214,19 +293,25 @@ export class Room {
       .map((s) => this.members[s.player].name + ' 赢得 ' + s.won)
       .join(' · ')
     this.history.unshift({
-      number: this.hands,
-      boards,
-      pot: g.pot,
-      summary,
-      log: [...this.events(), ...payouts],
-      showdown: g.reveals
-        ? g.seats
-            .filter((s) => !s.folded)
-            .map((s) => ({ name: this.members[s.player].name, cards: s.hole, label: labels.get(s.player)! }))
-        : [],
+      holes: Object.fromEntries(g.seats.map((s) => [s.player, s.hole])),
+      result: {
+        number: this.hands,
+        boards,
+        pot: g.pot,
+        summary,
+        log: [...this.events(), ...payouts],
+        showdown: g.reveals
+          ? g.seats
+              .filter((s) => !s.folded)
+              .map((s) => ({
+                name: this.members[s.player].name,
+                cards: s.hole,
+                label: labels.get(s.player)!,
+              }))
+          : [],
+      },
     })
-    this.holes.unshift(new Map(g.seats.map((s) => [s.player, s.hole])))
-    this.history.length = this.holes.length = Math.min(this.history.length, 10)
+    this.history.length = Math.min(this.history.length, 10)
     if (this.closing || (this.ends && this.ends <= Date.now())) this.finish()
     else if (!this.paused) this.next = Date.now() + 6500
   }
@@ -255,7 +340,7 @@ export class Room {
     this.changed()
   }
   tick() {
-    if (this.closed) return
+    if (this.closed || this.resumeFrom) return
     const now = Date.now()
     if (this.ends && now >= this.ends) this.finish()
     if (this.closed) return
@@ -377,7 +462,7 @@ export class Room {
   // Project data per viewer. Never include keys, reserve, future board or mucked cards.
   view(me: Member): Table {
     const g = this.game
-    const result = this.active ? undefined : this.history[0]
+    const result = this.active ? undefined : this.history[0]?.result
     const players = this.members.map((p): Player => {
       const s = g?.seats.find((s) => s.player === p.id)
       const show = !!s && (p === me || (g!.reveals && !s.folded))
@@ -426,7 +511,8 @@ export class Room {
       summary: result?.summary ?? '',
       log: result?.log ?? (g ? this.events() : []),
       chat: this.chat,
-      history: this.history.map((h, i) => ({ ...h, mine: this.holes[i].get(me.id) })),
+      history: this.history.map((h) => visibleHand(h, me.id)),
+      recovering: !!this.resumeFrom,
     }
   }
 }

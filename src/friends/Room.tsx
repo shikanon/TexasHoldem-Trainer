@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Cards, Dialog } from '../parts'
-import { buyIn, duration, limit, modes, signed, stake, type Player, type Table } from './model'
+import { buyIn, duration, limit, modes, signed, stake, type Player, type Result, type Table } from './model'
 import type { Session } from './useFriends'
 
 type Props = { s: Session; r: Table }
@@ -314,7 +314,21 @@ function Scoreboard({ s, r }: Props) {
     </div>
   )
 }
-function Records({ r }: { r: Table }) {
+function Records({ r, s }: Props) {
+  const [loaded, setLoaded] = useState<Result[]>([])
+  const [more, setMore] = useState(true)
+  // Keep the first page's tail when a live hand rolls off it during review.
+  const last = r.history.at(-1)?.number ?? 0
+  const contiguous = loaded.length > 0 && loaded[0].number >= last - 1
+  const records = contiguous ? r.history.concat(loaded.filter((h) => h.number < last)) : r.history
+  const before = records.at(-1)?.number ?? 0
+  async function loadEarlier() {
+    const page = await s.request({ op: 'history', code: r.code, before })
+    if (page && 'records' in page) {
+      setLoaded([...records, ...page.records])
+      setMore(page.more)
+    }
+  }
   return (
     <div className="fr-events">
       {r.actor >= 0 && (
@@ -327,7 +341,7 @@ function Records({ r }: { r: Table }) {
           ))}
         </details>
       )}
-      {r.history.map((h, i) => (
+      {records.map((h, i) => (
         <details key={h.number} open={!i && r.actor < 0}>
           <summary>
             第 {h.number} 手 · 底池 {h.pot}
@@ -355,6 +369,11 @@ function Records({ r }: { r: Table }) {
           ))}
         </details>
       ))}
+      {before > 1 && (!contiguous || more) && (
+        <button className="btn" onClick={loadEarlier} disabled={s.busy}>
+          加载更早牌谱
+        </button>
+      )}
       {!r.hands && <p>首手发牌后，这里会记录行动和摊牌结果。</p>}
     </div>
   )
@@ -416,30 +435,32 @@ export function Room({ s, r }: Props) {
   const ready = owner && !active && !r.next && !closed
   const rebuy = Math.min(buyIn(cfg) - me.stack, limit(cfg, me.bought))
   const canFund = !sng && me.seat >= 0 && !me.pending && !active && rebuy > 0
-  const tip = closed
-    ? '牌局已结束'
-    : r.closing
-      ? (r.legal ? '轮到你 · ' + seconds(r.deadline) + ' 秒 · ' : '') + '本手结束后散桌'
-      : me.pending
-        ? '等待房主审核带入'
-        : me.away && me.stack
-          ? '已暂离，回来继续'
-          : active
-            ? (me.id === r.actor ? '轮到你' : r.players[r.actor].name + ' 行动中') +
-              ' · ' +
-              seconds(r.deadline) +
-              ' 秒'
-            : r.next
-              ? '下一手 · ' + seconds(r.next) + ' 秒'
-              : allowed && r.count < cfg.capacity
-                ? '选择空位入座'
-                : paused
-                  ? '已暂停发牌'
-                  : cfg.full && !r.hands
-                    ? '坐满自动开局'
-                    : !canStart
-                      ? '等待牌友入座'
-                      : '等待房主发牌'
+  const tip = r.recovering
+    ? '等待房主或在座玩家回桌'
+    : closed
+      ? '牌局已结束'
+      : r.closing
+        ? (r.legal ? '轮到你 · ' + seconds(r.deadline) + ' 秒 · ' : '') + '本手结束后散桌'
+        : me.pending
+          ? '等待房主审核带入'
+          : me.away && me.stack
+            ? '已暂离，回来继续'
+            : active
+              ? (me.id === r.actor ? '轮到你' : r.players[r.actor].name + ' 行动中') +
+                ' · ' +
+                seconds(r.deadline) +
+                ' 秒'
+              : r.next
+                ? '下一手 · ' + seconds(r.next) + ' 秒'
+                : allowed && r.count < cfg.capacity
+                  ? '选择空位入座'
+                  : paused
+                    ? '已暂停发牌'
+                    : cfg.full && !r.hands
+                      ? '坐满自动开局'
+                      : !canStart
+                        ? '等待牌友入座'
+                        : '等待房主发牌'
   const leave = () => {
     location.hash = '/friends'
   }
@@ -449,7 +470,7 @@ export function Room({ s, r }: Props) {
         <UsersRound size={17} />
         战绩{pending && <i />}
       </button>
-      <button onClick={() => open('最近牌谱')}>
+      <button onClick={() => open('牌谱记录')}>
         <History size={17} />
         牌谱
       </button>
@@ -491,11 +512,13 @@ export function Room({ s, r }: Props) {
             <Timer size={13} />
             {closed
               ? '已结束'
-              : sng
-                ? '每 5 手升盲'
-                : r.ends
-                  ? clock(seconds(r.ends))
-                  : duration(cfg.minutes)}
+              : r.recovering
+                ? '计时暂停'
+                : sng
+                  ? '每 5 手升盲'
+                  : r.ends
+                    ? clock(seconds(r.ends))
+                    : duration(cfg.minutes)}
           </span>
         </div>
         <div className="fr-mat">
@@ -620,7 +643,7 @@ export function Room({ s, r }: Props) {
                       快速入座
                     </button>
                   ) : active ? (
-                    <button className="btn fr-latest" onClick={() => open('最近牌谱')}>
+                    <button className="btn fr-latest" onClick={() => open('牌谱记录')}>
                       <History size={15} />
                       <span>{r.log.at(-1) || '查看本手行动'}</span>
                       <ChevronRight size={15} />
@@ -681,7 +704,7 @@ export function Room({ s, r }: Props) {
             </p>
           )}
           {modal === '邀请好友' && <Invite r={r} s={s} />}
-          {modal === '最近牌谱' && <Records r={r} />}
+          {modal === '牌谱记录' && <Records key={code} r={r} s={s} />}
           {modal === '牌桌聊天' && <Chat r={r} s={s} />}
           {modal === '战绩与成员' && <Scoreboard r={r} s={s} />}
           {modal === '确认入座' && (

@@ -105,10 +105,13 @@ export interface Table extends Summary {
   summary: string
   log: string[]
   chat: { name: string; text: string }[]
+  recovering: boolean
   history: Result[]
 }
 
+export type HistoryPage = { records: Result[]; more: boolean }
 export type Action =
+  | { op: 'history'; code: string; before: number }
   | { op: 'home' }
   | { op: 'club'; name: string; title: string }
   | { op: 'joinClub'; name: string; code: string }
