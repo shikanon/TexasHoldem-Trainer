@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Summary, HistoryPage } from '../../src/friends/model.ts'
+import { Accounts } from './accounts.ts'
 import { Room, visibleHand, type StoredHand, type RoomState } from './room.ts'
 
 export type Club = { name: string; members: Map<string, string> }
@@ -21,6 +22,7 @@ export function databasePath(port: number, root: string) {
 // a newer in-memory deal with an older one, even during a server restart.
 export class FriendsStore {
   private db: DatabaseSync
+  readonly accounts: Accounts
   constructor(path: string) {
     const db = new DatabaseSync(path)
     this.db = db
@@ -30,7 +32,7 @@ export class FriendsStore {
         'PRAGMA busy_timeout=2000; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON',
       )
       const version = db.prepare('PRAGMA user_version').get()!.user_version
-      if (version !== 0 && version !== 1) throw Error('不支持的好友桌存档版本')
+      if (version !== 0 && version !== 1 && version !== 2) throw Error('不支持的好友桌存档版本')
       if (!version)
         db.exec(`
         BEGIN IMMEDIATE;
@@ -45,6 +47,18 @@ export class FriendsStore {
         PRAGMA user_version=1;
         COMMIT;
       `)
+      if (version !== 2)
+        db.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE accounts(username TEXT PRIMARY KEY, player TEXT NOT NULL UNIQUE,
+          nickname TEXT NOT NULL, salt BLOB NOT NULL, verifier BLOB NOT NULL);
+        CREATE TABLE sessions(digest TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES accounts(username),
+          expires INTEGER NOT NULL);
+        CREATE INDEX session_expiry ON sessions(expires);
+        PRAGMA user_version=2;
+        COMMIT;
+      `)
+      this.accounts = new Accounts(db)
       // Acquire the exclusive lock now, before reading any data into memory.
       db.exec('BEGIN EXCLUSIVE; COMMIT')
     } catch (err) {

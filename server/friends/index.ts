@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
 import { z } from 'zod'
@@ -7,11 +7,13 @@ import {
   depths,
   durations,
   modes,
+  usernamePattern,
   type Action,
   type Lobby,
   type HistoryPage,
   type Table,
 } from '../../src/friends/model.ts'
+import { AccountError, sessionSeconds } from './accounts.ts'
 import { Room, TableError, check } from './room.ts'
 import { databasePath, FriendsStore, type Club } from './store.ts'
 
@@ -62,7 +64,23 @@ const action = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('chat'), text: z.string().trim().min(1).max(80), code }),
   z.strictObject({ op: z.literal('play'), turn: z.int().min(1), move, code }),
 ])
-const envelope = z.strictObject({ key: z.string().regex(/^[\da-f]{48}$/), action })
+const username = z.string().trim().regex(usernamePattern)
+const password = z
+  .string()
+  .min(8)
+  .max(128)
+  .refine((value) => !!value.trim())
+const accountAction = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('register'), username, password, nickname: name }),
+  z.strictObject({ op: z.literal('login'), username, password }),
+  z.strictObject({ op: z.literal('logout') }),
+  z.strictObject({ op: z.literal('rename'), nickname: name }),
+])
+const envelope = z.strictObject({
+  key: z.string().regex(/^[\da-f]{48}$/),
+  account: z.string().max(24).optional(),
+  action: z.union([action, accountAction]),
+})
 
 export class Friends {
   private rooms = new Map<string, Room>()
@@ -143,10 +161,13 @@ export class Friends {
       })),
     }
   }
-  run(device: string, a: Action): Lobby | Table | HistoryPage {
-    // Only the browser retains the raw reconnect credential.
-    const key = createHash('sha256').update(device).digest('hex')
-    if (a.op === 'home') return this.lobby(key)
+  get accounts() {
+    return this.store.accounts
+  }
+  run(device: string, a: Action, token?: string, expected?: string): Lobby | Table | HistoryPage {
+    const { player: key, account } = this.accounts.resolve(device, token, expected)
+    const home = () => (account ? { ...this.lobby(key), account } : this.lobby(key))
+    if (a.op === 'home') return home()
     if (a.op === 'club' || a.op === 'joinClub') {
       const code = a.op === 'club' ? this.issue() : a.code
       if (a.op === 'club') check(this.clubs.size < 128, '本机俱乐部已满')
@@ -157,7 +178,7 @@ export class Friends {
       const club = { name: prev.name, members: new Map(prev.members).set(key, a.name) }
       this.store.saveClub(code, club)
       this.clubs.set(code, club)
-      return this.lobby(key)
+      return home()
     }
     if (a.op === 'create') {
       check(this.store.recentOpenCount() < 256, '本机牌桌已满')
@@ -221,6 +242,7 @@ function mount(server: ViteDevServer | PreviewServer) {
       const { origin, host } = req.headers
       if (
         req.method !== 'POST' ||
+        req.headers['sec-fetch-site'] === 'cross-site' ||
         !req.headers['content-type']?.startsWith('application/json') ||
         (origin && origin !== 'http://' + host && origin !== 'https://' + host)
       )
@@ -238,8 +260,16 @@ function mount(server: ViteDevServer | PreviewServer) {
         return send(400, { error: '请求格式有误' })
       }
       const parsed = envelope.safeParse(body)
-      if (!parsed.success) return send(400, { error: '请检查昵称、房间号和牌局设置' })
-      const { key, action } = parsed.data
+      if (!parsed.success) {
+        const op = (body as { action?: { op?: string } } | null)?.action?.op
+        return send(400, {
+          error:
+            op === 'login' || op === 'register'
+              ? '请检查账号、密码和昵称格式。'
+              : '请检查昵称、房间号和牌局设置',
+        })
+      }
+      const { key, action, account } = parsed.data
       if (action.op === 'join' || action.op === 'joinClub') {
         const ip = req.socket.remoteAddress ?? ''
         const now = Date.now()
@@ -248,11 +278,42 @@ function mount(server: ViteDevServer | PreviewServer) {
         else if (++bucket.count > 40) return send(429, { error: '尝试次数过多，一分钟后再试' })
       }
       const addr = server.httpServer?.address()
-      if (!service) {
-        if (!addr || typeof addr === 'string') throw Error('无法确定服务端口')
-        service = new Friends(databasePath(addr.port, server.config.root))
+      if (!addr || typeof addr === 'string') throw Error('无法确定服务端口')
+      service ??= new Friends(databasePath(addr.port, server.config.root))
+      // Cookies share a host across ports. Keep each server's login independent.
+      const cookieName = 'pl_friends_' + addr.port + '='
+      const token = req.headers.cookie
+        ?.split(';')
+        .map((c) => c.trim())
+        .find((c) => c.startsWith(cookieName))
+        ?.slice(cookieName.length)
+      if (
+        action.op === 'register' ||
+        action.op === 'login' ||
+        action.op === 'logout' ||
+        action.op === 'rename'
+      ) {
+        const accounts = service.accounts
+        const who = accounts.resolve(key, token, account)
+        if (action.op === 'rename') {
+          accounts.rename(who, action.nickname)
+        } else {
+          let next = ''
+          if (action.op === 'logout') accounts.logout(token)
+          else next = await accounts.signIn(who, action, req.socket.remoteAddress ?? '')
+          const secure = 'encrypted' in req.socket && req.socket.encrypted ? '; Secure' : ''
+          res.setHeader(
+            'Set-Cookie',
+            cookieName +
+              next +
+              '; HttpOnly; SameSite=Strict; Path=/api/friends; Max-Age=' +
+              (next ? sessionSeconds : 0) +
+              secure,
+          )
+        }
+        return send(200, { ok: true })
       }
-      const data = service.run(key, action)
+      const data = service.run(key, action, token, account)
       if (
         host &&
         /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host) &&
@@ -271,7 +332,8 @@ function mount(server: ViteDevServer | PreviewServer) {
       }
       send(200, data)
     } catch (err) {
-      if (err instanceof TableError) send(409, { error: err.message })
+      if (err instanceof AccountError) send(err.status, { error: err.message, renewGuest: err.renewGuest })
+      else if (err instanceof TableError) send(409, { error: err.message })
       else {
         if (!reported) console.error('好友桌无法读写存档，请检查磁盘、目录权限及数据库版本。')
         reported = true
